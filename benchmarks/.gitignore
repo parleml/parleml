@@ -1,0 +1,4 @@
+# Each fit's working folder and the full trace of a failed fit: local only, never published.
+.fits/
+# The TabArena files a run downloads when its --cache points here: data, never published.
+.cache/

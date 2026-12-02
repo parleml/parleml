@@ -1,0 +1,11 @@
+# What the AutoGluon arms alone need, without ParleML:  pip install -r requirements-autogluon.txt
+# The `autogluon` and `autogluon-prep` arms of both comparisons then run in an environment where no ParleML code is
+# installed:
+#   python run.py --arms autogluon,autogluon-prep
+#   python compare_fe.py --arms autogluon,autogluon-prep
+# The lines are requirements.txt's without ParleML's, so both environments hold the same libraries.
+autogluon.tabular[catboost,xgboost,lightgbm]==1.6.3
+torch>=2.10,<2.14
+pyarrow==24.0.0
+psutil==7.2.2
+filelock==4.0.4

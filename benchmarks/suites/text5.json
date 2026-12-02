@@ -1,0 +1,229 @@
+{
+  "name": "text5",
+  "loader": "roles",
+  "description": "5 tables with free text that you fetch yourself, under each source's own terms: 2 from Kaggle (CC0; Kaggle gives a file to an account, so you download it and the harness reads it from the cache) and 3 from the AutoGluon multimodal text benchmark's public bucket, whose copies are for non-commercial use and whose original sources state no licence of their own. From 1,000 to 23,486 rows: 2 binary, 2 multiclass and 1 regression task, with a job posting's four texts, product and clothing reviews, a film's description and its actors, a job's description and its skills. Each entry declares what its columns are (roles) and prints its terms before its table is first read. ParleML is told the roles, as a user who declares them; AutoGluon reads the same columns raw and applies its own type inference. Each table is split into three shuffled folds drawn with a seed, stratified on a class label.",
+  "selection_rule": "Public tables with free text or token lists that the suite roles5 cannot hold, because their source asks for an account or states terms that are the user's to accept.",
+  "datasets": [
+    {
+      "name": "fake_job_postings",
+      "rows": 17880,
+      "source": "url",
+      "origin": "Kaggle: shivamb/real-or-fake-fake-jobposting-prediction (the Employment Scam Aegean Dataset, University of the Aegean)",
+      "licence": "CC0: Public Domain (the dataset's Kaggle page, read 2026-11-25).",
+      "terms": "CC0: Public Domain at its source, Kaggle, which gives the file to an account there.",
+      "files": [
+        {
+          "local": "fake_job_postings.csv",
+          "format": "csv",
+          "from": "https://www.kaggle.com/datasets/shivamb/real-or-fake-fake-jobposting-prediction",
+          "sha256": "59253295129d8b6a27607f9904f7d4ddf4dbb0ee35e079c7eb51b58b5e62bf60"
+        }
+      ],
+      "target": "fraudulent",
+      "task": "binary",
+      "metric": "auc",
+      "drop": [
+        "job_id"
+      ],
+      "roles": {
+        "text": [
+          "company_profile",
+          "description",
+          "requirements",
+          "benefits"
+        ],
+        "messy": [
+          "title",
+          "department"
+        ],
+        "codes": {
+          "salary_range": "-",
+          "location": ","
+        }
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "text",
+        "messy",
+        "codes"
+      ]
+    },
+    {
+      "name": "womens_clothing_reviews",
+      "rows": 23486,
+      "source": "url",
+      "origin": "Kaggle: nicapotato/womens-ecommerce-clothing-reviews",
+      "licence": "CC0: Public Domain (the dataset's Kaggle page, read 2026-11-25).",
+      "terms": "CC0: Public Domain at its source, Kaggle, which gives the file to an account there.",
+      "files": [
+        {
+          "local": "Womens Clothing E-Commerce Reviews.csv",
+          "format": "csv",
+          "from": "https://www.kaggle.com/datasets/nicapotato/womens-ecommerce-clothing-reviews",
+          "sha256": "bd93cc515747ad1f87b8bc863c9e40da758509e6db6506a96d06976e61e36ee0"
+        }
+      ],
+      "target": "Rating",
+      "task": "regression",
+      "metric": "rmse",
+      "drop": [
+        "Unnamed: 0"
+      ],
+      "dtypes": {
+        "Clothing ID": "category"
+      },
+      "roles": {
+        "text": [
+          "Title",
+          "Review Text"
+        ]
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "text"
+      ]
+    },
+    {
+      "name": "product_sentiment_machine_hack",
+      "rows": 6364,
+      "source": "url",
+      "origin": "AutoGluon multimodal text benchmark (Shi et al. 2021), MachineHack product sentiment hackathon (train + dev)",
+      "licence": "Source: a MachineHack hackathon whose page no longer exists (404 on 2026-11-25); the site publishes no terms for its datasets. The file read here is the benchmark authors' modified copy, which they release under CC BY-NC-SA 4.0 (non-commercial; their repository's License section and the paper's Appendix C, read 2026-11-25), the original licence applying to data published before.",
+      "files": [
+        {
+          "url": "https://automl-mm-bench.s3.amazonaws.com/machine_hack_product_sentiment/train.csv",
+          "format": "csv",
+          "sha256": "85a229e162b6d8c4839d1b27f834c36ae5e244fd027534fe62a888d4f536f0ef"
+        },
+        {
+          "url": "https://automl-mm-bench.s3.amazonaws.com/machine_hack_product_sentiment/dev.csv",
+          "format": "csv",
+          "sha256": "33adff4dba7d9322397b398900c20f678d3fffc5d87b0ea825d9aa497a343150"
+        }
+      ],
+      "target": "Sentiment",
+      "task": "multiclass",
+      "metric": "logloss",
+      "drop": [
+        "Unnamed: 0",
+        "Text_ID"
+      ],
+      "dtypes": {
+        "Product_Type": "category"
+      },
+      "roles": {
+        "text": [
+          "Product_Description"
+        ]
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "text"
+      ],
+      "terms": "Its source, a MachineHack hackathon, states no terms and its page is gone. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only."
+    },
+    {
+      "name": "data_scientist_salary",
+      "rows": 19802,
+      "source": "url",
+      "origin": "AutoGluon multimodal text benchmark (Shi et al. 2021), MachineHack 'Predict the Data Scientists Salary in India' (train + test)",
+      "licence": "Source: a MachineHack hackathon whose page no longer exists (404 on 2026-11-25); the site publishes no terms for its datasets. The file read here is the benchmark authors' modified copy, which they release under CC BY-NC-SA 4.0 (non-commercial; their repository's License section and the paper's Appendix C, read 2026-11-25), the original licence applying to data published before.",
+      "files": [
+        {
+          "url": "https://automl-mm-bench.s3.amazonaws.com/machine_hack_competitions/predict_the_data_scientists_salary_in_india_hackathon/train.csv",
+          "format": "csv",
+          "sha256": "99d6aa80505ac1311e97f402d5723996119e859c7f3fce261350462148debe3d"
+        },
+        {
+          "url": "https://automl-mm-bench.s3.amazonaws.com/machine_hack_competitions/predict_the_data_scientists_salary_in_india_hackathon/test.csv",
+          "format": "csv",
+          "sha256": "244c215f4a03cae4b107e76c7fe94269728450cabf44c943415211ce7d6437df"
+        }
+      ],
+      "target": "salary",
+      "task": "multiclass",
+      "metric": "logloss",
+      "roles": {
+        "text": [
+          "job_description"
+        ],
+        "tokens": {
+          "key_skills": ",",
+          "location": ","
+        },
+        "messy": [
+          "job_desig"
+        ],
+        "codes": {
+          "experience": "-"
+        }
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "text",
+        "tokens",
+        "messy",
+        "codes"
+      ],
+      "terms": "Its source, a MachineHack hackathon, states no terms and its page is gone. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only."
+    },
+    {
+      "name": "imdb_genre_prediction",
+      "rows": 1000,
+      "source": "url",
+      "origin": "AutoGluon multimodal text benchmark (Shi et al. 2021), from Kaggle PromptCloudHQ/imdb-data",
+      "licence": "Source: Kaggle PromptCloudHQ/imdb-data, licence \"Other (specified in description)\", and the description names no terms beyond \"Feel free to tinker with it\" (read 2026-11-25); the rows were collected from IMDb. The file read here is the benchmark authors' modified copy, which they release under CC BY-NC-SA 4.0 (non-commercial; their repository's License section and the paper's Appendix C, read 2026-11-25), the original licence applying to data published before.",
+      "files": [
+        {
+          "url": "https://automl-mm-bench.s3.amazonaws.com/imdb_genre_prediction/train.csv",
+          "format": "csv",
+          "sha256": "b63f1f6fcad17f644d9266891a01d0f0e1187c277ccf6eecb80af72b92b0b621"
+        },
+        {
+          "url": "https://automl-mm-bench.s3.amazonaws.com/imdb_genre_prediction/test.csv",
+          "format": "csv",
+          "sha256": "5bca7b6ca34f4057e2a4920d6034f481055bd03061bb0128c87d6c99a6b4661f"
+        }
+      ],
+      "target": "Genre_is_Drama",
+      "task": "binary",
+      "metric": "auc",
+      "drop": [
+        "Title"
+      ],
+      "roles": {
+        "text": [
+          "Description"
+        ],
+        "tokens": {
+          "Actors": ","
+        },
+        "messy": [
+          "Director"
+        ]
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "text",
+        "tokens",
+        "messy"
+      ],
+      "terms": "Its source, Kaggle PromptCloudHQ/imdb-data, states no licence beyond its description; its rows were collected from IMDb, whose conditions of use apply to them. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only."
+    }
+  ]
+}

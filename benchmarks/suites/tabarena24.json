@@ -1,0 +1,318 @@
+{
+  "name": "tabarena24",
+  "description": "24 TabArena datasets from 748 to 30,000 rows: 15 binary, 3 multiclass and 6 regression tasks, numeric and categorical, each on TabArena's own folds.",
+  "datasets": [
+    {
+      "name": "blood-transfusion-service-center",
+      "rows": 748,
+      "tabarena_task": 363621,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "blood_transfusion/019d7366-d9d0-777d-b0ae-e7a5175f7f09",
+      "sha256": {
+        "table": "3c6b662f1c9d29395ff3315eabd66447141b483d2690f36099933edb657c9b22",
+        "task": "a85fb353a0a70b35021e722a9d9484d4680deb91fe9e8222cda7a86d5ff99db5",
+        "splits": "b7af4aafce6116d1accf27ab815dc2da661c9e9fca044d8060c7de11a389d4c8",
+        "dtypes": "34bbfa08dec12da93e7a1aff5daa6c43e216a5932dd749d82d159f7ccd287ded"
+      }
+    },
+    {
+      "name": "maternal_health_risk",
+      "rows": 1014,
+      "tabarena_task": 363685,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "maternal_health_risk/019d7368-bc0d-723e-a4f9-abfd36e085e9",
+      "sha256": {
+        "table": "90c38049d06b5c75429aee37cf424e874fb441a89991a9c17dc9134a215b747f",
+        "task": "0632d67aac1a20a03ec5da4fcb25ac834a063531c1ab96462f84e2f7a7b9800d",
+        "splits": "62b20bd229a8a30562856caa1763b863fd14b2de1e11d8632289b12f488c7e53",
+        "dtypes": "8c774e9f45dd87a939e7eb59f074faaf136ab6845e6aee6b2278bf9d76a1557c"
+      }
+    },
+    {
+      "name": "qsar-biodeg",
+      "rows": 1054,
+      "tabarena_task": 363696,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "qsar_biodeg/019d7369-5170-7d75-8932-e2a5778ee70b",
+      "sha256": {
+        "table": "8faa53bf1c7548243e3587b5558dad173235aa96c39ade4508084ba304c687ef",
+        "task": "156ae0bc07395e7818f05b73c26b3f14a95d62aabbaf4b2ce28da7068e0c8fba",
+        "splits": "9c414992733410a1793d5217a46d6d9d4d70d114598b0c8bce34609cb741740e",
+        "dtypes": "1696ec9248ea83702b47bfc4fac2ab6b557857d5cdc367c4c4743b5d796d872b"
+      }
+    },
+    {
+      "name": "healthcare_insurance_expenses",
+      "rows": 1338,
+      "tabarena_task": 363675,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "healthcare_insurance_expenses/019d7367-f8cf-77a8-86e8-cabed951a9f6",
+      "sha256": {
+        "table": "aa0627c22e0828758607ec846478061877d4970b58b75f2fc674e1c4ba5131c8",
+        "task": "18508698ff3547389fcfe94a00330520872d6d7c497b764e36b333990ffda3b7",
+        "splits": "c8d70aed788c02ab85c001ef5f210175e11a1613833a8a996c7180efe072b2da",
+        "dtypes": "e84853f10ee11ac240b5818a7f648adaee5506aa967aa1da0f67dc20c973928e"
+      }
+    },
+    {
+      "name": "Fitness_Club",
+      "rows": 1500,
+      "tabarena_task": 363671,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "fitness_club/019d7367-aced-7960-94c9-b19b393cb0ad",
+      "sha256": {
+        "table": "d6ebb63f773b551b5ec522a75595325b1c3e1f9078d381c9c135de9468c39458",
+        "task": "94bcfa1574cdb9c78950d97ed14a2eae1384ba30685cf59b7ca48b21b47b964d",
+        "splits": "de669a26c3f321990fadda55f9f0a749fca36c0b7cbb9f23ab30bb100de4fb52",
+        "dtypes": "d5d6da326885b6d5560a56ebdba1def972b0de0c88ec6a9d3e4485547187440d"
+      }
+    },
+    {
+      "name": "airfoil_self_noise",
+      "rows": 1503,
+      "tabarena_task": 363612,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "airfoil_self_noise/019d7366-4673-7d9a-9821-35604af616f6",
+      "sha256": {
+        "table": "5abdf9c0c8d9d8df8c5edef3eb611411f7b286dd3344362f5014550c9f94c22d",
+        "task": "aad6a618adf3801d996cf27dda195b97e37be6e7d925bc34d6480e64e2712479",
+        "splits": "795135aa847dc7ab519c96c1bf81605bd0c14b956ff73b6f21f757670ba89a61",
+        "dtypes": "ff171466ee1d63af6a9dc17d679c4462c8ce3489116283c54c65a60495684996"
+      }
+    },
+    {
+      "name": "Another-Dataset-on-used-Fiat-500",
+      "rows": 1538,
+      "tabarena_task": 363615,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "fiat_500/019d7367-9b82-78a9-a53a-570038a28d0a",
+      "sha256": {
+        "table": "472ec1a2c1793560f015de5100cd357b783608c80eda5558bf7d06a75d446e9b",
+        "task": "6362b66c25fef37db9e484b0dbea18f4064f04cc35c3278e2f5a0f9344eb7c43",
+        "splits": "9ac03b57d28f63a32595716dc3ceec569f6d28326e55d7c71a8df837a27b19e9",
+        "dtypes": "ab12846e303f5f2cf40cc41b115460f2481b85f56f1a8f8659d4ae0733c60c10"
+      }
+    },
+    {
+      "name": "Is-this-a-good-customer",
+      "rows": 1723,
+      "tabarena_task": 363682,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "bad_customer_detection/019d7366-8875-7ee1-8f3b-5ad96bdd2324",
+      "sha256": {
+        "table": "23f778e4a470aa51a0323c265af24787c3955a8489c8dadb9d4a671a04e7159b",
+        "task": "f9f1ad5fd5c9098d49a6b45805e6e25fc82f46fe80d7d625d48f059087b45fda",
+        "splits": "8e05cdfc5686e53c6010178f876748a3ee711534a858797eafd90a785a683485",
+        "dtypes": "461d186e26f1aa46995cb77a12b8f23541417920a6dae2b90edeb144eb2e2265"
+      }
+    },
+    {
+      "name": "Marketing_Campaign",
+      "rows": 2240,
+      "tabarena_task": 363684,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "marketing_campaign/019d7441-e83d-7bb2-bed5-7eb8a1ad36f6",
+      "sha256": {
+        "table": "9700b9fa7f7bd3176dd1f539ea95fc1d6cb58496f376b7ee92696209315ca9ff",
+        "task": "2d8d1268d975fc2e01a690b19c4eb8ffbb5a9c0480ebc800316184359afc289e",
+        "splits": "7c5ea0d3fac92b54aaa9c5e8b17af79a6b85e3d96d324bba7ec8739568b3518a",
+        "dtypes": "4b243d909c7e1789f6b777d183b176fa237a8d40ca8f1be30f971e9be81d7b86"
+      }
+    },
+    {
+      "name": "hazelnut-spread-contaminant-detection",
+      "rows": 2400,
+      "tabarena_task": 363674,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "hazelnut_spread_contaminant_detection/019d7367-e731-79fc-9677-4c5d1bab73ff",
+      "sha256": {
+        "table": "f7c756a69c38ed7191b3f0b1030eee86150041c6aef04b52aa1b1a083d875199",
+        "task": "0801c08d263ee6361f3b0f41e8ac2a9c11af67bfca94c85cd45ae62db19224a2",
+        "splits": "294c3e5ca9aeb1ce0bfb0e1593726dcf0197173d14d61519d5983c4de2619ff8",
+        "dtypes": "6def096f618ee8e2a943fbf9c7b1f3dd6fb265f55e32a89734ba5be40cd67922"
+      }
+    },
+    {
+      "name": "splice",
+      "rows": 3190,
+      "tabarena_task": 363702,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "splice/019d7369-b922-718a-adbf-099484b95908",
+      "sha256": {
+        "table": "60033c85cb87d949853cfc8714fce108969e7794fa827bc5861271a8d8597135",
+        "task": "cc397169f74baf86ae0c705564f7c2cc4627a74d03fd5114ce4a2f64b14d9519",
+        "splits": "df70c29dc457d45def3bdc426e8c3fe67c916dc3c15313377479340573f2f599",
+        "dtypes": "a8cecfe6cb146248704df3696b891018155d255f35bbd30a654152a66196df5a"
+      }
+    },
+    {
+      "name": "students_dropout_and_academic_success",
+      "rows": 4424,
+      "tabarena_task": 363704,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "predict_students_dropout_and_academic_success/019d7369-3ffd-7889-91d3-46e5b502f4ec",
+      "sha256": {
+        "table": "369f78746734446be68e72f4f4400fbb19f248b35bac869052583ae960d212cd",
+        "task": "6554de97b7ca1986d81be2ec3fda1d1479168f5f8ea9f52904044a0929714a4e",
+        "splits": "373ccd35b5613d918e093b422e9f8f1efc9ba8a045e2fd739d11697428611726",
+        "dtypes": "a92ce7fc82a63973c0558c87f66e3c099f5abd77b47773420754c132f4391b80"
+      }
+    },
+    {
+      "name": "wine_quality",
+      "rows": 6497,
+      "tabarena_task": 363708,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "wine_quality/019d736a-03ee-7297-95da-6bfa50c97f79",
+      "sha256": {
+        "table": "d75c6f0f27351070935a66142960844cb54e8ea2e49b712851887736d758d777",
+        "task": "9e380e4cbd63cf0c8c4b8b310b02ba09af708dc881390a8e52049745838a1c8e",
+        "splits": "6314df4c5a8df52664e6b2a29e46ebbef8efde8f165d7a6f6d15a5caf499f2d9",
+        "dtypes": "dad296558cae9f628781696c7e0fb679267df890ff90bd57e35983da3e6bd470"
+      }
+    },
+    {
+      "name": "taiwanese_bankruptcy_prediction",
+      "rows": 6819,
+      "tabarena_task": 363706,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "taiwanese_bankruptcy_prediction/019d7369-df9e-716f-974e-19cc910078ee",
+      "sha256": {
+        "table": "895ed08e417b0be8cf2c6fc759b7b329bd2161e7d09f72bd13732c399d302464",
+        "task": "f045a371a493b3941befa756ab0ee3fdb71b6633cd95dffd5288561cd09a06b2",
+        "splits": "2a4be7d28712a3f2abb7237d95608cb4c80cfaa8a541892a9b0a2052ee0488fe",
+        "dtypes": "1ce6449680c1c29024fac3f0cedd32b0fd5fade5c74eaa733d008de8a3535a8f"
+      }
+    },
+    {
+      "name": "NATICUSdroid",
+      "rows": 7491,
+      "tabarena_task": 363689,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "naticusdroid_android_permissions_dataset/019d7368-f37d-77e2-be2e-0d8d94e9c27d",
+      "sha256": {
+        "table": "1c24fc1c0dfc8517ed32639a665a6f92826d305106b5940c17c2ed68dda7f5ae",
+        "task": "7d723b0de11b8b3238368b9f871ae80e7ae0ed17bad661fd0bebda045ed1b1fc",
+        "splits": "868d0e4a3eed82eaead948bb32d5e7ff7a10f34d31c27186feeb184de7e19408",
+        "dtypes": "e7c978e446d1fdf1cd068ce35f079116c09cecc5151f5df004b971639720ae85"
+      }
+    },
+    {
+      "name": "coil2000_insurance_policies",
+      "rows": 9822,
+      "tabarena_task": 363624,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "coil_2000/019d7366-fdc2-7225-a22c-314c624711f6",
+      "sha256": {
+        "table": "20a004a139c1e2b7dfa6f60d174bf30e64923708eb35d5dd6ac32e8dded19f52",
+        "task": "8660a9a3fdb62f4f1f83b5e7285dce09e3af7d5e321d5c6d6a8c3134b6ddb421",
+        "splits": "13e69efebb276b29e3ba9d844ffe65095133e58dbb0f7910b44d6210d97dbc5b",
+        "dtypes": "3e30863865d9d74fc229ccbce44b46c05bba3bff11e75db2c65a1cb007088988"
+      }
+    },
+    {
+      "name": "heloc",
+      "rows": 10459,
+      "tabarena_task": 363676,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "heloc/019d7368-0a52-7460-abf5-b78381cf69f0",
+      "sha256": {
+        "table": "ef23988a3b070b5e1c00533e5201fe62b7bc6b28b8e802fbfa64ee7148d5fe26",
+        "task": "e10ced92a2e6549963e33f16265e717d520bade723f147ae5aa588eaa20a17d4",
+        "splits": "fabdf6768fa00489b688f2ddbea20eaa35a3f9272334e5404449a4589af8c73c",
+        "dtypes": "4b4034db6c31c68351bf2b143dc84ca80a907f4883121be4f5587471b26040c2"
+      }
+    },
+    {
+      "name": "jm1",
+      "rows": 10885,
+      "tabarena_task": 363712,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "jm1/019d7368-7f0b-74da-a01f-3c5e7dd31dab",
+      "sha256": {
+        "table": "09973ec3f30c6c22c83cdaebb8a089e36fcd988a882c6d39891897a9e831ad27",
+        "task": "666fce4a460ef10d2b079d30eb6e7db2bff727edcb110f86d3be16f99d58623a",
+        "splits": "2a6df8b3073562bbdfcfa826a9982b93c4f74a59e869f9b2ca87b4f71b6f6b23",
+        "dtypes": "e53e7d10cf6b778b08155c00ba8a6be8589787a15921782aa1b6fb80cc49922b"
+      }
+    },
+    {
+      "name": "E-CommereShippingData",
+      "rows": 10999,
+      "tabarena_task": 363632,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "ecommerce_shipping/019d7367-8a04-7bf2-8ab2-68d1726cf31e",
+      "sha256": {
+        "table": "8e017db2e2f6a64536834f3ce5d4b166cd9468aea2de5229e2e10db5e0f8463a",
+        "task": "7d0101ecc6d2e4d315d8aa914b457983247535258a56ab380b1b9fae7c1d26d1",
+        "splits": "a9a74fadb14e06b745d510f19d53113e7cb53442875dca0b659c00e9597e01e0",
+        "dtypes": "417f52f75f71793e8c14e16faed546f9718d145824d335118c4a53937b785899"
+      }
+    },
+    {
+      "name": "online_shoppers_intention",
+      "rows": 12330,
+      "tabarena_task": 363691,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "online_shoppers_purchasing_intention_dataset/019d7445-801c-7a91-831e-5f6725779505",
+      "sha256": {
+        "table": "681eee9141c54454bc7bdb0579624371a2e65b6b35a1ac2d5601a00cef441a42",
+        "task": "c10edc04d4657e7af510e89ca67acf47d121d2e1d672d5d4b76e46e774b2bc20",
+        "splits": "d837783133c153bdb9a8ff5fefe3e3648a3a22cd6791f7ee6a88a631d2378974",
+        "dtypes": "01ed9ae63f7853065062da1ead5b4b8bc0eab8dc204b05813b0c32b0e54b0ae7"
+      }
+    },
+    {
+      "name": "miami_housing",
+      "rows": 13776,
+      "tabarena_task": 363686,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "miami_housing/019d7368-cda5-7177-b500-4986a5e77a82",
+      "sha256": {
+        "table": "549d13f4d5cbd531cfdb85cb54d4faa282fdcf3a5d43337f79fcdfb3a6b4cd13",
+        "task": "533303480c7ce50dd6e64a263ec05e2061c598702ad24e455b214714b81d46b7",
+        "splits": "9c9e5119e4d6bb5bb8b72aa21192f7359c65dd407efbf8ad1496202bcbe6c6ca",
+        "dtypes": "fa2ac78d529f8a3fe65b055ef6b5048fddf80b1c62bec8c9ac74c441069f3991"
+      }
+    },
+    {
+      "name": "HR_Analytics_Job_Change_of_Data_Scientists",
+      "rows": 19158,
+      "tabarena_task": 363679,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "hr_analytics/019d7368-56c6-75a9-b489-eb6faf376ce5",
+      "sha256": {
+        "table": "8d465702d7bac8798e8e9343b8407e4f70043c8100b0b275a57aad8d8e9406e7",
+        "task": "e1c1a330113ed43f2c26f746640610a08c48f86dd43c677b69749516e3f7c72c",
+        "splits": "f895870b570755236bf0225b741dd7b7cf7a3cb235ca181cf9e5551e6d6891cd",
+        "dtypes": "72233f1a57be6488e2a8421661008058de22c61db6397a53a5bf31b1c39efe95"
+      }
+    },
+    {
+      "name": "houses",
+      "rows": 19675,
+      "tabarena_task": 363678,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "houses/019d7368-4493-7f1a-a1e6-d784558ee09a",
+      "sha256": {
+        "table": "9fb71c42f11b095d0b511dfd617784432419af9edfa99fd483e768af9f72f4ad",
+        "task": "5f063a41f7e3d24149ff1e69b3f483fe8bf930de4fa24e4b07572d164d15ca9b",
+        "splits": "fd5f409b92fa1979a09880e3275fa5798874576cab34bdfcc89184d07049f327",
+        "dtypes": "4a46f9051b82f8127fc556b1584656613a0aef45ed669d389efb30c4e9107ef9"
+      }
+    },
+    {
+      "name": "credit_card_clients_default",
+      "rows": 30000,
+      "tabarena_task": 363627,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "credit_card_clients_default/019d7367-23b0-7125-9a7b-9ad1a90dc75d",
+      "sha256": {
+        "table": "292e309bcaff0d0a2ca22263fb59764d4db0347ccc35b60d09b48653016e8ed7",
+        "task": "e47603aa3f8924398d408be5340a07580cc0cfb6109ee8ffb7a0fea3b40cff7e",
+        "splits": "a6d7d51aac63d283493f3c93f74a74be832d1fc48e8d8a28b290b66b6f489841",
+        "dtypes": "2cde0b65b7aaf05f4c5c3c3d6b3ae37cbc565f8f0c81d3092b1661e57095a974"
+      }
+    }
+  ]
+}

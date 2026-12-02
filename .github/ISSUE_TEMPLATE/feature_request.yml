@@ -1,0 +1,24 @@
+name: Feature request
+description: Something ParleML should do, or do differently
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the open requests first. If yours is there, a 👍 counts.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you're trying to do, and where ParleML gets in the way or falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+      description: How you'd like it to work. A sketch, an example from another tool or a paper is welcome.
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today instead

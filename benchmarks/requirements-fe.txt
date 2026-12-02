@@ -1,0 +1,13 @@
+# What the comparison of parleml-fe with AutoGluon's TabPrep needs:  pip install -r requirements-fe.txt
+# (Python 3.11 to 3.13, on Linux or Windows, x86-64). parleml-fe is ParleML's feature-engineering library; nothing else
+# of ParleML is installed or read (compare_fe.py never imports ParleML's engine, parleml-ml4). The other lines are
+# requirements.txt's, at the same versions, so the AutoGluon arms train with the same libraries in either environment.
+# Every run writes the packages these requirements reach beside its results (<results>.constraints.txt):
+# pip install -r requirements-fe.txt -c <it> rebuilds them.
+# AutoGluon's neural net (compare_fe.py --families neural_net) needs PyTorch besides, the release range requirements.txt
+# installs:  pip install "torch>=2.10,<2.14"
+parleml-fe>=0.9.0,<0.10
+autogluon.tabular[catboost,xgboost,lightgbm]==1.6.3
+pyarrow==24.0.0
+psutil==7.2.2
+filelock==4.0.4

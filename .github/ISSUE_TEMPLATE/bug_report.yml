@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in ParleML doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please don't attach confidential data: a few made-up rows that show the problem are enough.
+        Security problems go privately, as SECURITY.md explains, not here.
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: In ParleML, **Help (?) → About → Copy versions**, then paste here. For the Python packages, `pip show parleml-ml4 parleml-fe parleml-mli`.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - The app (image)
+        - The extended image
+        - Python packages (parleml-ml4 / parleml-fe / parleml-mli)
+        - An agent session
+        - The MCP server or skills in my own agent
+        - Documentation or website
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Machine
+      description: Operating system, Docker version, memory given to Docker.
+      placeholder: Windows 11, Docker Desktop 4.x, 16 GB
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: The steps, from a fresh start if you can. The problem type and the template you chose help.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: The log of the failed job as the app shows it, or `docker logs parleml`, and any screenshot.
+      render: text

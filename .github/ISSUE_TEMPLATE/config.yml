@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/parleml/parleml/discussions
+    about: Ask how to do something, share what you built, discuss an idea.
+  - name: Documentation
+    url: https://parleml.com/help/
+    about: Guides, tutorials and reference.
+  - name: Security problem
+    url: https://github.com/parleml/parleml/security/advisories/new
+    about: Report privately. Never in a public issue.

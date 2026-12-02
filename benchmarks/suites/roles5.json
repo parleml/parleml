@@ -1,0 +1,219 @@
+{
+  "name": "roles5",
+  "loader": "roles",
+  "description": "5 public tables with the columns TabArena-24 never has: messy strings, structured codes, token lists, a URL, free text and dates written as text, from 1,309 to 30,000 rows (2 binary, 2 multiclass and 1 regression task). Each entry declares what its columns are (roles) and names its source and licence. ParleML is told the roles, as a user who declares them; AutoGluon reads the same columns raw and applies its own type inference. Each table is split into three shuffled folds drawn with a seed, stratified on a class label.",
+  "selection_rule": "Small to medium public tables obtainable without an account, whose source states a licence that allows this use: the skrub/dirty_cat benchmark tables and Titanic on OpenML, and UCI PhiUSIIL. Tables over 30,000 rows are subsampled with seed 0.",
+  "datasets": [
+    {
+      "name": "titanic",
+      "rows": 1309,
+      "source": "url",
+      "origin": "OpenML 40945 (Titanic, Encyclopedia Titanica update by T. Cason); boat and body dropped (recorded after the sinking)",
+      "licence": "Public (OpenML)",
+      "files": [
+        {
+          "url": "https://data.openml.org/datasets/0004/40945/dataset_40945.pq",
+          "format": "parquet",
+          "sha256": "4d90e8113109d4cb6e765285f49fa0867006e38e6e848478384291c9036b8bb3"
+        }
+      ],
+      "target": "survived",
+      "task": "binary",
+      "metric": "auc",
+      "drop": [
+        "boat",
+        "body"
+      ],
+      "roles": {
+        "codes": {
+          "ticket": "auto",
+          "cabin": "auto"
+        },
+        "text": [
+          "name"
+        ],
+        "messy": [
+          "home.dest"
+        ]
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "codes",
+        "text",
+        "messy"
+      ]
+    },
+    {
+      "name": "midwest_survey",
+      "rows": 2494,
+      "source": "url",
+      "origin": "OpenML 42805 (skrub/dirty_cat benchmark, FiveThirtyEight Midwest survey); the ZIP code is dropped (it gives the census region away)",
+      "licence": "CC BY 4.0 (OpenML)",
+      "files": [
+        {
+          "url": "https://data.openml.org/datasets/0004/42805/dataset_42805.pq",
+          "format": "parquet",
+          "sha256": "96d9a653b30278ae454b9de4b0e705629acba8dd69ffe7f51f235a3bfa482e3f"
+        }
+      ],
+      "target": "Census_Region",
+      "task": "multiclass",
+      "metric": "logloss",
+      "drop": [
+        "RespondentID",
+        "In_what_ZIP_code_is_your_home_located"
+      ],
+      "roles": {
+        "messy": [
+          "What_would_you_call_the_part_of_the_country_you_live_in_now"
+        ]
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "messy"
+      ]
+    },
+    {
+      "name": "employee_salaries",
+      "rows": 9228,
+      "source": "url",
+      "origin": "OpenML 42125 (skrub/dirty_cat benchmark, Montgomery County employee salaries); full_name and the 2016 pay columns dropped, as skrub's fetcher drops them (irrelevant / linked to the target)",
+      "licence": "CC0 (OpenML)",
+      "files": [
+        {
+          "url": "https://data.openml.org/datasets/0004/42125/dataset_42125.pq",
+          "format": "parquet",
+          "sha256": "038e3577f6cb69bc362f47b2e2eca9c87c7a9dd0af577113e4db54aaf0d6f322"
+        }
+      ],
+      "target": "current_annual_salary",
+      "task": "regression",
+      "metric": "rmse",
+      "drop": [
+        "full_name",
+        "2016_gross_pay_received",
+        "2016_overtime_pay"
+      ],
+      "roles": {
+        "messy": [
+          "employee_position_title",
+          "division",
+          "underfilled_job_title"
+        ],
+        "times": {
+          "date_first_hired": "%m/%d/%Y"
+        }
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "messy"
+      ]
+    },
+    {
+      "name": "drug_directory",
+      "rows": 30000,
+      "source": "url",
+      "origin": "OpenML 43044 (skrub/dirty_cat benchmark, FDA National Drug Code directory), 30,000 of 120,215 rows (seed 0); row ids and the constant flags dropped",
+      "licence": "Public (OpenML; US FDA public data)",
+      "files": [
+        {
+          "url": "https://data.openml.org/datasets/0004/43044/dataset_43044.pq",
+          "format": "parquet",
+          "sha256": "ea50d3044a65cfcc92a704b35a52d63e3f644d9f4c83e4d051f0ea6a1ce7acc8"
+        }
+      ],
+      "target": "PRODUCTTYPENAME",
+      "task": "multiclass",
+      "metric": "logloss",
+      "max_rows": 30000,
+      "sample_seed": 0,
+      "drop": [
+        "ROW_ID",
+        "PRODUCTID",
+        "NDC_EXCLUDE_FLAG",
+        "LISTING_RECORD_CERTIFIED_THROUGH"
+      ],
+      "roles": {
+        "messy": [
+          "PROPRIETARYNAME",
+          "NONPROPRIETARYNAME",
+          "LABELERNAME",
+          "SUBSTANCENAME",
+          "PROPRIETARYNAMESUFFIX"
+        ],
+        "tokens": {
+          "PHARM_CLASSES": ","
+        },
+        "codes": {
+          "PRODUCTNDC": "-",
+          "APPLICATIONNUMBER": "auto"
+        },
+        "times": {
+          "STARTMARKETINGDATE": "%Y%m%d",
+          "ENDMARKETINGDATE": "%Y%m%d"
+        }
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "messy",
+        "tokens",
+        "codes"
+      ]
+    },
+    {
+      "name": "phiusiil_phishing_url",
+      "rows": 30000,
+      "source": "url",
+      "origin": "UCI 967 PhiUSIIL Phishing URL dataset (Prasad & Chandra 2024), 30,000 of 235,795 rows (seed 0); only the URL, the page title and the label kept (the 50 engineered columns give the label away). Near the ceiling: read log-loss.",
+      "licence": "CC BY 4.0 (UCI Machine Learning Repository, dataset 967, read 2026-11-25). Prasad, A. & Chandra, S. (2024). PhiUSIIL Phishing URL (Website). https://doi.org/10.1016/j.cose.2023.103545",
+      "files": [
+        {
+          "url": "https://archive.ics.uci.edu/static/public/967/phiusiil+phishing+url+dataset.zip",
+          "format": "zip-csv",
+          "member": "PhiUSIIL_Phishing_URL_Dataset.csv",
+          "columns": [
+            "URL",
+            "Title",
+            "label"
+          ],
+          "sha256": "0a639fd03aea6308c5b1c10c92aa23c2ce1505447a9137271865cd0badc9a59a"
+        }
+      ],
+      "target": "label",
+      "task": "binary",
+      "metric": "logloss",
+      "max_rows": 30000,
+      "sample_seed": 0,
+      "roles": {
+        "domains": {
+          "url": [
+            "URL"
+          ]
+        },
+        "text": [
+          "Title"
+        ]
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "domains",
+        "text"
+      ]
+    }
+  ]
+}
