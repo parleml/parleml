@@ -998,7 +998,9 @@ def test_the_published_suite_with_roles_names_a_licence_and_a_digest_for_every_t
     import role_tables
 
     suite = json.loads((recording.HERE / "suites" / "roles5.json").read_text(encoding="utf-8"))
-    assert role_tables.declares_roles(suite) and len(suite["datasets"]) == 5
+    # Five tables, one of them read twice: the county employees with two columns as messy strings, then as word lists.
+    assert role_tables.declares_roles(suite) and len({entry["origin"] for entry in suite["datasets"]}) == 5
+    assert [entry["name"] for entry in suite["datasets"]].count("employee_salaries_words") == 1
     for entry in suite["datasets"]:
         assert entry["source"] == "url" and entry["origin"], entry["name"]
         assert entry["licence"] and "internal" not in entry["licence"].lower(), entry["name"]

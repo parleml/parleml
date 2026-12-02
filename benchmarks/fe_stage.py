@@ -86,7 +86,7 @@ def fit_ahead(family: str, split: Split, folds: np.ndarray, X_test: pd.DataFrame
     rows and ``X_test``, whose labels must differ from the training rows'). The key the stages find it by
     (:func:`stage`). ``family`` is parleml-fe's name of the model the arm trains (:func:`compare_fe.fe_family`:
     ``"lightgbm_extra_trees"`` for the Prep LightGBM's settings); every setting is parleml-fe's default, the model
-    trained at fixed settings (``hpo=False``). A table of a suite with roles tells parleml-fe what its text, token,
+    trained at fixed settings. A table of a suite with roles tells parleml-fe what its text, token,
     code and messy columns are (``split.roles``), as a user of the library declares them."""
     import parleml_fe as pfe
 

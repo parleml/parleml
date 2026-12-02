@@ -34,7 +34,7 @@ fold's training rows; each bag fold model reads its own fold's attributes (its t
 every other row transformed by the fold's part: :class:`fe_stage.FeatureEngineerStage`). So neither TabPrep nor
 parleml-fe gives a fold model's validation a value fitted on its own labels. parleml-fe keeps its default settings
 and is told the model the arm trains, by its family name (:func:`fe_family`): ``"lightgbm_extra_trees"`` for the Prep
-LightGBM's settings, the family itself for AutoGluon's stock models, every one at fixed settings (``hpo=False``).
+LightGBM's settings, the family itself for AutoGluon's stock models, every one at fixed settings.
 
 On LightGBM three more fits hold the settings of AutoGluon's Prep LightGBM, read from AutoGluon's portfolio (few
 leaves, a small learning rate, extra trees, L1 and L2 penalties: :func:`arms.prep_lightgbm_settings`), and again

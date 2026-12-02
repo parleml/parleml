@@ -9,7 +9,7 @@ AutoGluon, and the datasets from their maintainers' own mirror. The comparison o
 `parleml-ml4`, which brings `parleml-fe` with it (`requirements.txt`); the comparison of the feature engineering needs
 `parleml-fe` alone and never imports the engine (`requirements-fe.txt`).
 
-There are two comparisons, each with its own table:
+There are three comparisons, each with its own table:
 
 - **ParleML against AutoGluon** (`run.py`, [below](#what-is-compared)) compares the products as each ships a model
   family: ParleML's Default template against plain AutoGluon and against AutoGluon with its TabPrep feature
@@ -21,6 +21,10 @@ There are two comparisons, each with its own table:
   model at the same settings, on LightGBM, XGBoost, CatBoost, random forest, extra trees and the linear model (and on
   request the neural net). On LightGBM the comparison runs a second time with the tuned settings of AutoGluon's Prep
   LightGBM, where the TabPrep row is the Prep LightGBM exactly as AutoGluon ships it.
+- **An AutoGluon preset with ParleML's feature engineering in front** (`compare_preset.py`,
+  [below](#an-autogluon-preset-with-parlemls-feature-engineering-in-front)) compares two systems as they ship:
+  AutoGluon's Best quality preset run alone, and ParleML's AutoGluon template on the same preset, which puts
+  ParleML's feature engineering in front of the preset's models of the families it has feature engineering for.
 
 **Requirements:** Python 3.11 to 3.13 on Linux or Windows, x86-64: the platforms ParleML's packages are built for.
 Elsewhere (macOS, or another Python), `pip install` finds no `parleml-ml4` or `parleml-fe`; run inside the ParleML
@@ -110,7 +114,9 @@ tables are subsampled with a seed): 2 binary, 2 multiclass and 1 regression task
 its licence, its files with their sha256, its target and metric, and its **roles**: what each such column is. ParleML
 is told the roles, as a user who declares them in the Columns tab; both AutoGluon arms get the same columns as
 strings and apply AutoGluon's own type inference (its text n-grams on prose). Each table is split into three shuffled
-folds drawn with seed 0, stratified on a class label.
+folds drawn with seed 0, stratified on a class label. One table is in the suite twice:
+`employee_salaries_words` is the county employees with the job title and the division declared as lists of
+words, where `employee_salaries` declares them as messy strings.
 
 ```bash
 python run.py --suite suites/roles5.json --roster lightgbm
@@ -255,10 +261,10 @@ All are scored on the same held-out rows:
 | --- | --- | --- |
 | `autogluon` | Raw columns | the stock model on the dataset's own columns: the reference |
 | `autogluon-prep` | TabPrep FE, same LightGBM (XGBoost, ...) | the stock model with TabPrep's feature generators inside it (`arms.with_tabprep`), with the draws of AutoGluon's Prep LightGBM but none of that model's tuned settings. LightGBM, XGBoost and the forests drop the raw categories once TabPrep has encoded them, as the Prep LightGBM does; CatBoost, the linear model and the neural net keep them, since they read categories themselves |
-| `parleml-fe` | parleml-fe | the stock model reading the attributes of `parleml_fe.FeatureEngineer(folds=<the 5 bag folds>, task=..., family=...)`, fitted once ahead of AutoGluon at parleml-fe's default settings (`fe_stage.py`), `family` naming the stock model the arm trains and `hpo=False`. The linear model and the neural net read parleml-fe's output as it is (below) |
+| `parleml-fe` | parleml-fe | the stock model reading the attributes of `parleml_fe.FeatureEngineer(folds=<the 5 bag folds>, task=..., family=...)`, fitted once ahead of AutoGluon at parleml-fe's default settings (`fe_stage.py`), `family` naming the stock model the arm trains. The linear model and the neural net read parleml-fe's output as it is (below) |
 | `autogluon-prep-lightgbm-raw` | Prep LightGBM settings on raw columns (LightGBM only) | the Prep LightGBM's tuned settings (few leaves, a small learning rate, extra trees, L1 and L2 penalties, a seed varied across the folds; `arms.prep_lightgbm_settings`) on the dataset's own columns |
 | `autogluon-prep-lightgbm` | AutoGluon Prep LightGBM as shipped (LightGBM only) | AutoGluon's Prep LightGBM exactly as AutoGluon ships it: TabPrep's generators with those settings, read from AutoGluon's portfolio (`arms.prep_lightgbm`) |
-| `parleml-fe-prep-lightgbm` | parleml-fe with Prep LightGBM settings (LightGBM only) | those settings reading parleml-fe's attributes in place of TabPrep's generators; parleml-fe is told the model by its family name, `family="lightgbm_extra_trees"` (a regularized LightGBM), `hpo=False` |
+| `parleml-fe-prep-lightgbm` | parleml-fe with Prep LightGBM settings (LightGBM only) | those settings reading parleml-fe's attributes in place of TabPrep's generators; parleml-fe is told the model by its family name, `family="lightgbm_extra_trees"` (a regularized LightGBM) |
 
 **TabPrep inside the model, parleml-fe before it.** TabPrep runs as AutoGluon ships it, as the model's own feature
 generators (AutoGluon's `ag.model_specific_feature_generator_kwargs`), which AutoGluon fits again in each of the 5 bag
@@ -405,6 +411,55 @@ document between its two marked lines, replacing what stood there:
 ```
 
 so a published table is always the harness's output, never written by hand. The tables hold scores, times and column counts only.
+
+## An AutoGluon preset with ParleML's feature engineering in front
+
+`compare_preset.py` fits two systems as they ship on each split, on the same training rows, and scores them on the
+same held-out rows:
+
+- **AutoGluon alone** (`autogluon`): AutoGluon's Best quality preset as a user runs it,
+  `TabularPredictor.fit(presets="best_quality")` under the time limit.
+- **ParleML's AutoGluon template** (`parleml`): the same preset, AutoGluon's list of model configurations and its
+  rules for combining them, with ParleML's feature engineering in front of the model families ParleML has feature
+  engineering for.
+
+Beyond the data, the metric, the seed, the CPUs and no GPU, nothing is held equal: bagging, stacking and refit are
+the preset's in both arms. The time limit (`--time-limit`, an hour by default) is the time AutoGluon gives the
+preset's own models. ParleML's template plans its feature engineering before that time starts and gives AutoGluon's
+training more of it, since a model with feature engineering trains slower than AutoGluon's own model of the same
+configuration. So ParleML's fit is the longer one, and the report shows by how much beside every gain.
+
+The preset's models need AutoGluon with all its extras, so this comparison has its own environment:
+
+```bash
+pip install -r requirements-preset.txt
+python compare_preset.py --datasets maternal_health_risk,qsar-biodeg --cpus 8
+python preset_report.py results/tabarena24-preset-best_quality.jsonl
+```
+
+The tables are TabArena's (`suites/tabarena24.json`), fold 0 of each unless `--folds` names others. Without
+`--datasets` every table of the suite is fitted: two fits of an hour or more each. Each fit appends one record to
+`results/tabarena24-preset-best_quality.jsonl`, a relaunch skips the fits already recorded, and `--arms autogluon` or
+`--arms parleml` fits one arm alone. The table on parleml.com is fold 0 at the default limit with `--cpus 8`.
+
+The report has one line per table and split:
+
+- each arm's **score** on the held-out rows and how much **lower ParleML's error** is than AutoGluon's (`1 - AUC`,
+  the log-loss or the RMSE);
+- the **range** of that reduction: its 2.5% to 97.5% span over 2,000 resamples of the held-out rows, drawn with
+  replacement, the same draw for both arms. It holds the two fits as they are, so it says how much the choice of test
+  rows moves the gap, not what another fold or another fit would give;
+- the **verdict**: ParleML is ahead when the whole range is above zero, behind when the whole range is below zero,
+  and level otherwise. The report counts the splits in each;
+- the share of each shipped blend's weight that **tree models** carry (LightGBM, CatBoost, XGBoost, random forest,
+  extra trees, on any stack layer);
+- the seconds AutoGluon's **training** had in each arm, the seconds of ParleML's **planning** before it, the seconds
+  of each whole **fit**, the **models** each arm trained, and the seconds each takes to **predict** the held-out rows
+  with its models in memory (the median of three calls).
+
+`--csv <file>` writes the same lines to a file. A record of this comparison holds the arm's score, the held-out
+labels and predictions, the model it shipped, how many models it trained, the tree share of its blend, the times,
+and the versions and machine that made it. It holds no score of any single model and no column of the data.
 
 ## Reading the report
 

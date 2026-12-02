@@ -12,10 +12,11 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 # Tests assert with bare asserts and catch what they raise on purpose.
 "test_harness.py" = ["S", "BLE001"]
+"test_preset.py" = ["S", "BLE001"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["arms", "compare_fe", "fe_report", "fe_stage", "recording", "report", "reporting", "run", "scoring",
-                     "tabarena"]
+known-first-party = ["arms", "compare_fe", "compare_preset", "fe_report", "fe_stage", "preset_report", "recording",
+                     "report", "reporting", "run", "scoring", "tabarena"]
 
 [tool.basedpyright]
 pythonVersion = "3.11"

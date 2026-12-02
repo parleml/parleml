@@ -1,0 +1,16 @@
+# What the comparison of an AutoGluon preset with and without ParleML's feature engineering needs:
+#   pip install -r requirements-preset.txt   (Python 3.11 to 3.13, on Linux or Windows, x86-64)
+# One environment runs both arms of compare_preset.py: ParleML's engine, and AutoGluon as its documentation installs
+# it, every model of its presets included (requirements.txt installs AutoGluon's boosted trees only, which is all the
+# other two comparisons train). Every run writes the packages these requirements reach beside its results
+# (<results>.constraints.txt): pip install -r requirements-preset.txt -c <it> rebuilds them.
+parleml-ml4>=0.9.0,<0.10
+parleml-fe>=0.9.0,<0.10
+autogluon.tabular[all]==1.6.3
+# plum-dispatch 2.10 breaks the import of fast.ai, and AutoGluon 1.6.3 does not pin it. Unpinned, AutoGluon skips the
+# fast.ai configurations of best_quality without stopping, in both arms, and the comparison would be of a weakened
+# preset.
+plum-dispatch<2.10
+pyarrow==24.0.0
+psutil==7.2.2
+filelock==4.0.4

@@ -1,7 +1,7 @@
 {
   "name": "roles5",
   "loader": "roles",
-  "description": "5 public tables with the columns TabArena-24 never has: messy strings, structured codes, token lists, a URL, free text and dates written as text, from 1,309 to 30,000 rows (2 binary, 2 multiclass and 1 regression task). Each entry declares what its columns are (roles) and names its source and licence. ParleML is told the roles, as a user who declares them; AutoGluon reads the same columns raw and applies its own type inference. Each table is split into three shuffled folds drawn with a seed, stratified on a class label.",
+  "description": "5 public tables with the columns TabArena-24 never has: messy strings, structured codes, token lists, a URL, free text and dates written as text, from 1,309 to 30,000 rows (2 binary, 2 multiclass and 1 regression task). Each entry declares what its columns are (roles) and names its source and licence. ParleML is told the roles, as a user who declares them; AutoGluon reads the same columns raw and applies its own type inference. One table is read twice: employee_salaries_words is the county employees with the job title and the division declared as lists of words, where employee_salaries declares them as messy strings. Each table is split into three shuffled folds drawn with a seed, stratified on a class label.",
   "selection_rule": "Small to medium public tables obtainable without an account, whose source states a licence that allows this use: the skrub/dirty_cat benchmark tables and Titanic on OpenML, and UCI PhiUSIIL. Tables over 30,000 rows are subsampled with seed 0.",
   "datasets": [
     {
@@ -115,6 +115,48 @@
         "seed": 0
       },
       "sources": [
+        "messy"
+      ]
+    },
+    {
+      "name": "employee_salaries_words",
+      "rows": 9228,
+      "source": "url",
+      "origin": "OpenML 42125 (skrub/dirty_cat benchmark, Montgomery County employee salaries); full_name and the 2016 pay columns dropped, as skrub's fetcher drops them (irrelevant / linked to the target)",
+      "licence": "CC0 (OpenML)",
+      "files": [
+        {
+          "url": "https://data.openml.org/datasets/0004/42125/dataset_42125.pq",
+          "format": "parquet",
+          "sha256": "038e3577f6cb69bc362f47b2e2eca9c87c7a9dd0af577113e4db54aaf0d6f322"
+        }
+      ],
+      "target": "current_annual_salary",
+      "task": "regression",
+      "metric": "rmse",
+      "drop": [
+        "full_name",
+        "2016_gross_pay_received",
+        "2016_overtime_pay"
+      ],
+      "roles": {
+        "tokens": {
+          "employee_position_title": "whitespace",
+          "division": "whitespace"
+        },
+        "messy": [
+          "underfilled_job_title"
+        ],
+        "times": {
+          "date_first_hired": "%m/%d/%Y"
+        }
+      },
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "sources": [
+        "tokens",
         "messy"
       ]
     },
