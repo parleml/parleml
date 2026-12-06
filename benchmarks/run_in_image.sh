@@ -4,10 +4,12 @@
 #
 #   ./run_in_image.sh ghcr.io/parleml/parleml:<version> --suite suites/tabarena24.json --roster ensemble
 #   ./run_in_image.sh ghcr.io/parleml/parleml:<version> compare_fe.py --families lightgbm
+#   ./run_in_image.sh ghcr.io/parleml/parleml:<version> compare_preset.py --datasets maternal_health_risk --cpus 8
 #
 # The first argument is the image (a tag is resolved to its digest, and the run uses the digest). The second may name
-# the script, run.py (the default) or compare_fe.py; the rest goes to it. This script's folder is mounted at /bench and
-# the results land in it, from wherever the script is run; the dataset cache is mounted too, so the datasets are
+# the script, run.py (the default), compare_fe.py or compare_preset.py; the rest goes to it. The reports (report.py,
+# fe_report.py, preset_report.py) fit nothing: run them where the results are. This script's folder is mounted at
+# /bench and the results land in it, from wherever the script is run; the dataset cache is mounted too, so the datasets are
 # downloaded once (set PARLEML_BENCH_CACHE to move it; --cache is set here and refused among the arguments). A --cpus
 # argument also limits the container to that many CPUs. On Linux the container runs as you, so the results are yours,
 # not root's. The image carries ParleML and AutoGluon; the small packages the harness reads (pyarrow, psutil, filelock,
@@ -17,10 +19,10 @@
 set -euo pipefail
 export MSYS_NO_PATHCONV=1                # Git Bash on Windows: pass the container paths through as written
 
-image="${1:?usage: run_in_image.sh <image> [run.py|compare_fe.py] <its arguments>}"
+image="${1:?usage: run_in_image.sh <image> [run.py|compare_fe.py|compare_preset.py] <its arguments>}"
 shift
 script=run.py
-if [ "$#" -gt 0 ] && { [ "$1" = run.py ] || [ "$1" = compare_fe.py ]; }; then
+if [ "$#" -gt 0 ] && { [ "$1" = run.py ] || [ "$1" = compare_fe.py ] || [ "$1" = compare_preset.py ]; }; then
   script=$1
   shift
 fi

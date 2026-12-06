@@ -375,8 +375,8 @@ def write_constraints(out: Path, requirements: Path = REQUIREMENTS) -> Path:
 
 def code_digest(*packages: str) -> str | None:
     """One digest of the code of installed ParleML packages (:data:`PARLEML_PACKAGES`, or ``parleml_fe`` alone), so
-    two builds that share a version number never mix: each package's source files, or the compiled module a released
-    build is; ``None`` when one of them is not installed."""
+    two builds that share a version number never mix: each package's Python files, or the single module file a
+    package installs as; ``None`` when one of them is not installed."""
     digest = hashlib.sha256()
     for package in packages:
         spec = importlib.util.find_spec(package)

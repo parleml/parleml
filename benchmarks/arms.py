@@ -18,9 +18,9 @@ count and time budget, and is scored on the same held-out rows:
 ``parleml``
     ParleML (``parleml-ml4``) as a user gets it: the Default template (``presets.default()``), feature engineering on,
     over the benchmark's models. The template trains one model per family, as the other arms do, on its own set of
-    attributes: before training, ParleML's feature engineering plans which attributes the model reads (candidate
-    generation inside the model and the interaction search on top, each with its selection). The report lists any
-    fit that shipped two models of one family.
+    attributes: before training, ParleML's feature engineering plans which attributes the model reads. The neural net
+    is the exception: in this arm it trains without ParleML's feature engineering, on the declared columns with
+    ParleML's basic and text attributes. The report lists any fit that shipped two models of one family.
 
 Every arm hands back each trained model's own predictions (:attr:`Fitted.per_model`: AutoGluon's public
 ``predict_multi`` / ``predict_proba_multi``, ParleML's public ``predict_by_model``) and the model that stands for each
@@ -28,8 +28,10 @@ family (:func:`family_models`), so one run of the ``ensemble`` roster compares t
 family's model on its own.
 
 Each arm thus compares model against model: on a one-family roster the same family reads the declared columns
-(``autogluon``), TabPrep's attributes (``autogluon-prep``) or ParleML's (``parleml``), and whatever combines models on
-top is the same in every arm: AutoGluon's weighted ensemble (over one model a no-op), shipped as AutoGluon builds it.
+(``autogluon``), TabPrep's attributes (``autogluon-prep``) or ParleML's (``parleml``; the neural net reads the
+declared columns with ParleML's basic and text attributes, without its feature engineering), and whatever combines
+models on top is the same in every arm: AutoGluon's weighted ensemble (over one model a no-op), shipped as AutoGluon
+builds it.
 CatBoost, XGBoost, the forests, the linear model and the neural net train at the family's default settings in every
 arm. LightGBM does not: ParleML's LightGBM (its ``GBM:interactions``, the one model of the family) trains with the Prep
 LightGBM's settings, as the ``autogluon-prep`` arm's LightGBM does, while the ``autogluon`` arm trains AutoGluon's
