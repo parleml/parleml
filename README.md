@@ -36,7 +36,7 @@ Three ways to use it:
 | Artefact | Where |
 | --- | --- |
 | Image | [`ghcr.io/parleml/parleml`](https://github.com/orgs/parleml/packages/container/package/parleml) (`linux/amd64`) |
-| Python packages | [`parleml-fe`](https://pypi.org/project/parleml-fe/), [`parleml-ml4`](https://pypi.org/project/parleml-ml4/) (the modelling engine) and [`parleml-mli`](https://pypi.org/project/parleml-mli/) (the interpretation) on PyPI: Python 3.11 to 3.13 on Windows and Linux (x86-64); `parleml-fe` also on a Mac with Apple silicon |
+| Python packages | [`parleml-fe`](https://pypi.org/project/parleml-fe/), [`parleml-ml4`](https://pypi.org/project/parleml-ml4/) (the modelling engine) and [`parleml-mli`](https://pypi.org/project/parleml-mli/) (the interpretation) on PyPI: Python 3.11 to 3.13 on Windows and Linux (x86-64) and on a Mac with Apple silicon |
 | Documentation | https://parleml.com/help/ |
 | Release notes | [Releases](https://github.com/parleml/parleml/releases) |
 | Benchmarks you can rerun | [`benchmarks/`](benchmarks/) |

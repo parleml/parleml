@@ -28,11 +28,10 @@ There are three comparisons, each with its own table:
   AutoGluon's Best quality preset run alone, and ParleML's AutoGluon template on the same preset, which puts
   ParleML's feature engineering in front of the preset's models of the families it has feature engineering for.
 
-**Requirements:** Python 3.11 to 3.13 on Linux or Windows, x86-64: the platforms ParleML's packages are built for.
-`parleml-fe` alone is also built for a Mac with Apple silicon (LightGBM needs `brew install libomp` there), so the
-feature-engineering comparison installs on one; it has not been run on a Mac yet. Elsewhere (the product comparison
-on macOS, or another Python), `pip install` finds no `parleml-ml4`; run inside the ParleML image instead
-([below](#run-it)). The image is `linux/amd64`, so on Apple silicon it runs emulated and its fit times are not
+**Requirements:** Python 3.11 to 3.13 on Linux or Windows (x86-64) or on a Mac with Apple silicon: the platforms
+ParleML's packages are built for. On a Mac, LightGBM needs `brew install libomp`, and the comparisons have not been
+run on one yet. Elsewhere (an Intel Mac, or another Python), `pip install` finds no `parleml-ml4`; run inside the
+ParleML image instead ([below](#run-it)). The image is `linux/amd64`, so on Apple silicon it runs emulated and its fit times are not
 comparable with a native run's.
 
 ## What is compared
