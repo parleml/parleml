@@ -1,0 +1,26 @@
+{
+  "name": "explain1",
+  "description": "One public table for explain_models.py: a bank's telephone campaign, 45,211 calls, 7 numeric and 8 categorical columns, a binary target with 11.7% positives (the client subscribed a term deposit). Split once into training rows (70%) and held-out rows (30%), stratified on the target, drawn with a seed.",
+  "selection_rule": "A public binary table every practitioner knows, obtainable without an account under a licence that allows this use, with categorical and numeric columns and a positive class rare enough that rules for it have to be found, and with enough held-out positives (1,587) to test each rule on rows it was not found on.",
+  "datasets": [
+    {
+      "name": "bank_marketing",
+      "rows": 45211,
+      "origin": "UCI Bank Marketing, bank-full (S. Moro, P. Rita and P. Cortez, 2014), as OpenML 1461 serves it. OpenML names the columns V1 to V16 and Class; the names here are the source's own, in its order. duration is dropped: the length of the call is known only after the call, when its outcome is known too (the source's own note).",
+      "licence": "CC BY 4.0 (UCI Machine Learning Repository)",
+      "files": [
+        {
+          "url": "https://data.openml.org/datasets/0000/1461/dataset_1461.pq",
+          "format": "parquet",
+          "sha256": "8a8bc2a12d8151da589f24d01e990a3690fc4259727a9797a24be4ae748b056c"
+        }
+      ],
+      "columns": ["age", "job", "marital", "education", "default", "balance", "housing", "loan", "contact", "day",
+                  "month", "duration", "campaign", "pdays", "previous", "poutcome", "subscribed"],
+      "target": "subscribed",
+      "positive": "2",
+      "drop": ["duration"],
+      "split": {"held_out": 0.3, "seed": 0}
+    }
+  ]
+}

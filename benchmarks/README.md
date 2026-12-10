@@ -28,6 +28,13 @@ There are three comparisons, each with its own table:
   AutoGluon's Best quality preset run alone, and ParleML's AutoGluon template on the same preset, which puts
   ParleML's feature engineering in front of the preset's models of the families it has feature engineering for.
 
+A fourth script is no comparison of products. `explain_models.py`
+([below](#parleml-mli-on-models-trained-without-parleml)) trains nine plain models with LightGBM, XGBoost, CatBoost,
+scikit-learn, InterpretML and imodels on one public table, takes each through ParleML's interpretation library,
+`parleml-mli`, and records what the library gives for it and how long it takes; then it compares the library's
+rules with three common ways to get rules, at equal coverage on held-out rows. It needs `parleml-mli` alone
+(`requirements-mli.txt`), which installs no modelling engine.
+
 **Requirements:** Python 3.11 to 3.13 on Linux or Windows (x86-64) or on a Mac with Apple silicon: the platforms
 ParleML's packages are built for. On a Mac, LightGBM needs `brew install libomp`, and the comparisons have not been
 run on one yet. Elsewhere (an Intel Mac, or another Python), `pip install` finds no `parleml-ml4`; run inside the
@@ -488,6 +495,94 @@ The report has one line per table and split:
 labels and predictions, the model it shipped, how many models it trained, the tree share of its blend, the times,
 and the versions and machine that made it. It holds no score of any single model and no column of the data.
 
+## parleml-mli on models trained without ParleML
+
+`parleml-mli` is ParleML's interpretation library. It explains a fitted model wherever it was trained, and
+`pip install parleml-mli` brings no modelling engine: no `parleml-ml4`, no AutoGluon, no PyTorch. This run shows what
+it gives for nine plain models and lets you check its rules against other ways to get rules.
+
+```bash
+pip install -r requirements-mli.txt
+python explain_models.py
+python explain_report.py results/explain1
+```
+
+**The table.** One public table (`suites/explain1.json`): UCI Bank Marketing as OpenML 1461 serves it, CC BY 4.0,
+45,211 calls of a bank's telephone campaign, 7 numeric and 8 categorical columns, and a binary target with 11.7%
+positives (the client subscribed). `duration` is dropped, as the source itself advises: the length of a call is
+known only once its outcome is. The table is split once, with seed 0 and stratified on the target, into 31,647
+training rows and 13,564 held-out rows with 1,587 positives.
+
+**The models.** Nine families, each trained on the training rows the way its own documentation shows, at fixed plain
+settings (`explain_models.FAMILIES`): LightGBM, XGBoost and CatBoost and the Explainable Boosting Machine read the
+table's own columns, categories as categories; scikit-learn's random forest, gradient boosting and single tree,
+imodels' RuleFit and a logistic regression read the table with one column per category value. Nothing is tuned and
+no model is compared with another: the run is about the interpretation.
+
+**What is recorded.** Each model goes through parleml-mli in the steps a user calls, each timed: the archetypes of
+the positive class and the held-out evaluation (`fit_profiler`); the rules for the positive class from the two
+default engines, found on the training rows and every one measured again on the held-out rows, with a verdict
+there; the default explanations (partial dependence, permutation importance, a surrogate tree with its fidelity);
+and the error tree, the cohorts where the model is wrong most often. A step a family does not have is recorded with
+the library's message, so the table of what each family gets is written from what ran, not from a list.
+
+**The rules against other ways to get rules.** For every model with rules, three baselines are fitted on the same
+training rows (`rule_baselines.py`): a shallow decision tree fitted to the model's scores (the usual surrogate), the
+same tree fitted to the labels, and RuleFit, in imodels' implementation. Each baseline is fitted at several sizes
+(tree depths 3 to 6; 30 and 100 rules), every leaf or rule is a rule for the positive class, and each list is
+ordered by the lower bound of its rules' precision on the training rows. Every list is then read from the top on
+the held-out rows: after each rule, the rows flagged so far, their precision and their recall. Lists are compared at
+equal coverage, exactly the same share of held-out rows flagged (1%, 2%, 5% and 10%), so the precision says which
+list flags the better rows: when a list's next rule would pass the share, a part of that rule's new rows is taken,
+at the rule's own precision on them, and a list that ends before the share has no value there. The report shows each baseline at its best size, chosen on the held-out rows, in the baselines'
+favour. The model's own highest scores at the same coverage are the reference: no readable list of the same columns
+is expected to beat them.
+
+parleml-mli's sequential target rules are an ordered list and are read in their own order. Its independent target
+rules are a set, so the comparison reads them twice: in the order the library reports them, and most precise first,
+the order every baseline is read in. A third table reads each list until it flags 5% of the training rows and gives
+the precision of those same rules on the training rows and on the held-out rows: what the rules showed where they
+were found, and what they gave on new rows.
+
+**Two rule libraries.** `python explain_models.py --rule-libraries` adds the free rule libraries that are installed
+to a finished run: skope-rules (imodels' copy), which grows trees of its own on the training rows, and RuleCOSI+,
+which reads the fitted model as parleml-mli does (scikit-learn's bagging, random forest and gradient boosting, and
+XGBoost, LightGBM and CatBoost classifiers, on numeric columns). The pass imports no ParleML package, so it can run
+in an environment of its own; RuleCOSI+ is installed from GitHub
+(`pip install git+https://github.com/jobregon1212/rulecosi`). It reads each family's saved model and writes
+`libraries.csv`: what each library gave and in how many seconds, or why it gave nothing for a model. Each library
+works on one model in a process of its own and is stopped after 30 minutes (`--library-minutes`): a method that
+combines the trees' rules may not finish on a large forest, and its row then says that it was stopped. A third
+library, ruleopt, is not in the comparison, and `rule_baselines.py` says what stopped it.
+
+**What a run writes** (`results/explain1/`, or `--out`): `models.csv` (a row per family: the model's held-out AUC,
+the counts of archetypes and rules, the rules that hold up on the held-out rows, the surrogate's fidelity, the error
+tree's worst cohort, how the SHAP values were computed, and the seconds of each step), `rules.csv` (every rule with its Train and Test numbers and its
+verdict), `curves.csv` and `comparison.csv` (every list read from the top, and at the four coverages), `lists.csv`
+(what each list is about: how many of its rules say "the positive class", what those flag together on the held-out
+rows, and how many rows two of them share), `baseline_rules.csv` (the other lists' rules as text, each with its rows
+and precision on both sets), `rules_apart.csv` (the most precise independent rules that share few rows with one
+another), `cohorts.csv`, `archetypes.csv`, `run.json` (the versions and the machine) and each family's saved model and result
+(`<family>.model.joblib`, `<family>.result.joblib`). These files name the table's own public columns, in rules and
+cohorts; they hold no row of it. `explain_report.py` prints the tables and writes `report/`: a page per family with the library's own
+figures (the rules, the archetypes, the error tree, a tree of the model with the rows of each class in every leaf,
+the surrogate, the columns' effects, the held-out evaluation). The tree drawings need Graphviz's `dot`.
+
+`--families lightgbm,catboost` runs some families; a relaunch skips those already recorded, `--again` runs the
+named families again in place of what the folder holds of them, and a relaunch with another setting, version or
+machine into the same folder is refused. `--max-rows 5000` runs on a seeded sample of
+the training rows for a quick look. The run's own checks: `python -m pytest test_explain.py`.
+
+**Limits to read the results with.** One table and one split: the counts are an example, not an average over
+datasets. Rules need a binary target. Of the nine families, the linear model, the Explainable Boosting Machine and
+RuleFit have no tree to take rules from, and their pages say so. A scikit-learn `Pipeline` is not one of the nine:
+parleml-mli explains it through its model-agnostic path, without archetypes in the model's own space or rules.
+The shap library explains a scikit-learn forest one row at a time, and exact SHAP values of this random forest for
+every training row would take hours: parleml-mli computes them for a sample of the positive rows, its default when
+the estimate is above ten minutes, and `models.csv` says for how many. RuleCOSI+ reads numeric columns, so it runs
+on the families trained on one column per category value and not on LightGBM, XGBoost and CatBoost as they are
+trained here, on the categories themselves.
+
 ## Reading the report
 
 One table per roster, one row per dataset: each arm's score (the mean over the splits run), ParleML's **lift**, each
@@ -571,6 +666,6 @@ raw or engineered, only how many there are: a failed fit's record keeps the exce
 ## Licence
 
 The benchmark scripts in this folder are under the MIT licence (`LICENSE`): copy, change and rerun them freely.
-ParleML itself (`parleml-ml4`, `parleml-fe` and the image) stays under the
+ParleML itself (`parleml-ml4`, `parleml-fe`, `parleml-mli` and the image) stays under the
 [ParleML terms of use](https://parleml.com/legal/LICENSE.txt). Each dataset keeps its own licence
 ([above](#the-datasets)).

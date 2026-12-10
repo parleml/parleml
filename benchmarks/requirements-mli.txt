@@ -1,0 +1,13 @@
+# What explain_models.py needs:  pip install -r requirements-mli.txt
+# (Python 3.11 to 3.13, on Linux or Windows x86-64, or a Mac with Apple silicon).
+# parleml-mli is ParleML's interpretation library. Installed this way it brings parleml-fe and no modelling engine:
+# no parleml-ml4, no AutoGluon, no PyTorch, and explain_models.py never imports them. LightGBM, XGBoost, CatBoost
+# and scikit-learn come with parleml-mli; the two lines after it are the libraries of the other two model families
+# the run trains (the Explainable Boosting Machine and RuleFit). The tree drawings need Graphviz's `dot` on the path
+# (https://graphviz.org/download/), and the report's pictures kaleido.
+# Every run records the versions it had installed (results/<suite>/run.json).
+parleml-mli>=0.9.1,<0.10
+interpret-core>=0.7,<0.8
+imodels>=3.0,<4
+pyarrow>=23
+kaleido>=1.0

@@ -14,7 +14,7 @@ features and read the release notes. ParleML itself ships as a container image a
 ## Get it
 
 ```bash
-docker run -d --name parleml -p 127.0.0.1:8000:8000 -e PARLEML_OPEN_MODE_AGENT_ADMIN=true -v parleml-data:/app/data_root ghcr.io/parleml/parleml:0.9.0
+docker run -d --name parleml -p 127.0.0.1:8000:8000 -e PARLEML_OPEN_MODE_AGENT_ADMIN=true -v parleml-data:/app/data_root ghcr.io/parleml/parleml:0.9.1
 ```
 
 Then open http://localhost:8000. You need Docker and about 8 GB of free memory.
@@ -30,8 +30,9 @@ Three ways to use it:
   explains the model. You make every important decision
   ([work with an agent](https://parleml.com/help/get-started/first-agent-session/)).
 - **Use the libraries in your own code.** `pip install parleml-fe`: the feature engineering as a
-  scikit-learn transformer, for the models you already train. The modelling engine and the
-  interpretation are pip packages too.
+  scikit-learn transformer, for the models you already train. `pip install parleml-mli`: those
+  models explained ([parleml-mli](https://parleml.com/mli/)). The modelling engine is a pip
+  package too.
 
 | Artefact | Where |
 | --- | --- |
@@ -57,9 +58,14 @@ builds what none of it provides, and joins it all into one auditable process.
 - **Text, codes and many tables:** four kinds of text column, each with its own encoder; features
   from what a column means (email, IP, URL, phone, card, IBAN, address, structured codes); a
   knowledge base and recipes that build one training table from your files and databases.
-- **Explanations you can defend:** three rule engines, every rule shown with its Train and Test
-  results; archetypes; SHAP, PDP, ICE, ALE, surrogates, an error tree and a trust summary; checks
-  for leakage, the no-skill floor and signal before you spend compute.
+- **Explanations you can defend:** archetypes, the kinds of case inside a class; rules read out of
+  the model, every one with its Train and Test results and a verdict; SHAP, PDP, ICE, ALE,
+  surrogates, the model's own trees drawn, an error tree and nine trust signals; checks for
+  leakage, the no-skill floor and signal before you spend compute.
+- **parleml-mli: the interpretation, for a model trained anywhere.** Also a pip library of its own,
+  and in the app a model file trained elsewhere is imported and read in the same pages. A public
+  script explains nine model families with it and measures the result
+  ([the library, question by question](https://parleml.com/mli/)).
 - **Regulated work:** scorecards, glass-box and monotonic models, and AutoDoc model cards mapped to
   the EU AI Act, SR 11-7, PRA SS1/23 and NIST AI RMF.
 - **The agent layer:** Codex, Gemini CLI or a local model run whole sessions (frame, build,
