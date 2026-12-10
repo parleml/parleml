@@ -9,5 +9,8 @@
 parleml-mli>=0.9.1,<0.10
 interpret-core>=0.7,<0.8
 imodels>=3.0,<4
+# imodels 3.0 cannot be imported with scikit-learn 1.10: it passes LogisticRegression a `penalty` argument that
+# scikit-learn 1.10 no longer takes. parleml-mli itself runs on 1.10; the line goes when imodels follows.
+scikit-learn>=1.7,<1.10
 pyarrow>=23
 kaleido>=1.0
