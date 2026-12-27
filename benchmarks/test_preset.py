@@ -198,6 +198,35 @@ def test_the_report_leaves_out_a_split_an_arm_failed_and_refuses_other_results(t
         preset_report.line(_record("autogluon", y[::-1], pred), _record("parleml", y, pred))
 
 
+def test_the_report_lists_the_splits_it_leaves_out_and_the_retried_fits_and_keeps_its_counts() -> None:
+    """A split where an arm failed or was not fitted is listed with the failure's type, outside the table and the
+    counts; a fit that succeeded after failed attempts stays in the table and is listed with their count. The
+    training column is labelled a budget."""
+    rng = np.random.default_rng(5)
+    y = rng.integers(0, 2, 200)
+    good = np.clip(0.5 + 0.45 * (y - 0.5) + rng.normal(0, 0.1, 200), 0.01, 0.99)
+    weak = np.clip(0.5 + 0.10 * (y - 0.5) + rng.normal(0, 0.2, 200), 0.01, 0.99)
+    failed = {k: v for k, v in _record("parleml", y, good, fold=1).items() if k not in ("score", "test_pred")}
+    records = [_record("autogluon", y, weak, failed_attempts=0), _record("parleml", y, good, failed_attempts=2),
+               _record("autogluon", y, weak, fold=1, failed_attempts=0),
+               {**failed, "error": "MemoryError", "failed_attempts": 0},
+               _record("autogluon", y, weak, fold=2, failed_attempts=0)]
+    lines = preset_report.table(records)
+    assert [entry["split"] for entry in lines] == ["fold 0"]
+    assert preset_report.incomplete(records) == [
+        "toy fold 1: ParleML's AutoGluon template failed (MemoryError)",
+        "toy fold 2: ParleML's AutoGluon template not fitted"]
+    assert preset_report.retried(records) == ["toy fold 0, ParleML's AutoGluon template: 2 failed attempt(s) before"]
+    text = preset_report.render(records, lines)
+    assert "over 1 split(s): ahead on 1, level on 0, behind on 0" in text
+    assert "2 split(s) where an arm failed or has no fit, not in the table or the counts" in text
+    assert "- toy fold 1: ParleML's AutoGluon template failed (MemoryError)" in text
+    assert "- toy fold 0, ParleML's AutoGluon template: 2 failed attempt(s) before" in text
+    assert "Training budget s (alone → ParleML)" in text
+    with pytest.raises(SystemExit, match=r"no split has a fit of both arms\n  toy fold 1: .*failed \(MemoryError\)"):
+        preset_report.render(records[2:4], [])
+
+
 def test_the_preset_environment_installs_every_model_of_the_preset_at_the_pinned_autogluon() -> None:
     lines = [line for line in compare_preset.REQUIREMENTS_PRESET.read_text(encoding="utf-8").splitlines()
              if line and not line.startswith("#")]

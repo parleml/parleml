@@ -10,7 +10,13 @@ The run needs parleml-mli and the libraries the models are trained with (``requi
 ParleML: ``pip install parleml-mli`` brings no modelling engine, no AutoGluon and no PyTorch, and nothing here imports
 them.
 
-One public table (``suites/explain1.json``), split once into training rows and held-out rows. On the training rows
+One public table (``suites/explain1.json``), split once into training rows and held-out rows, and the held-out rows
+parted once, by class, in two halves (:func:`rules_tables.part_held_out`, as the sixteen-table evaluation parts
+them). parleml-mli tests every rule of a list about one class on held-out rows before it lists it, so one half (the
+*choosing rows*) is handed to it for that. Every held-out number of the run is measured on the other half (the *test
+rows*), which no method chooses with: the model's evaluation, every rule list and baseline, permutation importance
+and the error tree. So that no method has fewer labelled rows than parleml-mli, every baseline and rule library is
+handed the choosing rows as further training rows. On the training rows alone
 nine models are trained the way their own documentation shows, at fixed plain settings (:data:`FAMILIES`): LightGBM,
 XGBoost and CatBoost on the table's own columns, categories as categories; scikit-learn's random forest, gradient
 boosting and a single tree, imodels' RuleFit and a logistic regression on the same table with one column per
@@ -19,20 +25,25 @@ what the interpretation gives, not about which model wins.
 
 Each model then goes through parleml-mli, in the steps a user would call, each timed:
 
-1. ``fit_profiler``: the archetypes of the positive class (groups of positive rows the model treats alike) and the
-   held-out evaluation;
-2. the rules for the positive class (``RulesConfig()``: the two default engines), found on the training rows and
-   every one measured again on the held-out rows, with its verdict there;
-3. the default explanations (partial dependence, permutation importance, a surrogate tree with its fidelity);
-4. the error tree: the cohorts where the model is wrong most often.
+1. ``explain_model``: the archetypes of the positive class (groups of positive rows the model treats alike) and the
+   evaluation on the test rows;
+2. the rules for the positive class (the sequential and the independent lists), found on the training rows, kept
+   when they hold up on the choosing rows (``parleml_mli.rules.extract_rules`` with ``chooses``), and every one
+   measured again on the test rows, with its verdict there;
+3. the default explanations: partial dependence, permutation importance on the test rows, and a surrogate tree of
+   the model's predictions, which the library grows on the training rows and whose fidelity it measures on the
+   fifth of them the tree was not grown on;
+4. the error tree, grown on the test rows: the segments where the model is wrong most often.
 
-A step a family does not have is recorded with the library's own message, not hidden: the table of what each family
-gets (``models.csv``) is written from what ran.
+A step a family does not have (no rule method can read its model) is recorded with the library's own message, not
+hidden: the table of what each family gets (``models.csv``) is written from what ran. A step that fails any other way
+is recorded as ``failed:`` with the error's type and message, and said on the console.
 
 For every model with rules, the run then compares them with three common ways to get rules
 (:mod:`rule_baselines`): a shallow tree fitted to the model's scores, the same tree fitted to the labels, and
-RuleFit, each at several sizes and each ordered by its rules' training precision. Every list is read from the top
-on the held-out rows, and the lists are compared at equal coverage: the same share of rows flagged. The model's own
+RuleFit, each at several sizes, fitted on the training and the choosing rows and each ordered by its rules'
+precision there. Every list is read from the top on the test rows, and the lists are compared at equal coverage:
+the same share of test rows flagged. The model's own
 highest scores at that coverage are the reference no readable list is expected to beat. parleml-mli's sequential
 list is read in its own order, which is part of the list. Its independent rules have no order of their own: they
 are read twice, in the order the library's own curve takes them and most precise first, as every baseline is.
@@ -45,9 +56,10 @@ The folder of results (default ``results/explain1``) gets ``models.csv`` (a row 
 rule with its Train and Test numbers), ``curves.csv`` and ``comparison.csv`` (the rule lists against the baselines),
 ``lists.csv`` (what each list is about), ``baseline_rules.csv`` (the baselines' rules as text),
 ``rules_apart.csv`` (the most precise independent rules that share few rows with one another),
-``cohorts.csv`` (the error tree's cohorts), ``archetypes.csv``, each family's fitted model
+``cohorts.csv`` (the error tree's segments), ``archetypes.csv``, each family's fitted model
 (``<family>.model.joblib``) and its result (``<family>.result.joblib``), from which ``explain_report.py`` draws the
-figures and the page. A relaunch skips the families already recorded;
+figures and the page. ``run.json`` records the run's design (:data:`DESIGN`): a folder written by another design
+is refused, by a relaunch and by ``explain_report.py``, never mixed. A relaunch skips the families already recorded;
 ``--families`` runs some of them, ``--max-rows`` a seeded sample of the training rows (a quick look, never a result
 to quote).
 """
@@ -61,7 +73,6 @@ import time
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -70,12 +81,19 @@ import pandas as pd
 
 import role_tables
 import rule_baselines as baselines
+import rules_tables
 import tabarena
+from recording import installed, require_release
+from rules_tables import Table
 
-__all__ = ["FAMILIES", "Family", "Table", "explain", "load", "main", "rule_libraries"]
+__all__ = ["DESIGN", "FAMILIES", "Family", "Table", "explain", "load", "main", "rule_libraries"]
 
 HERE = Path(__file__).resolve().parent
 SEED = 0
+#: The run's design, recorded in ``run.json``. 2: the held-out rows parted into choosing rows and test rows, every
+#: held-out number on the test rows (design 1 measured parleml-mli's lists on the rows that chose them too, and the
+#: error tree and permutation importance on the training rows).
+DESIGN = 2
 #: The files a run writes, by what they hold.
 TABLES = ("models", "rules", "curves", "comparison", "cohorts", "archetypes", "lists", "baseline_rules",
           "rules_apart")
@@ -164,19 +182,6 @@ FAMILIES: dict[str, Family] = {
 }
 
 
-@dataclass(frozen=True)
-class Table:
-    """The table, split: the two forms of its columns (:class:`Family`) for the training and the held-out rows, the
-    labels (1 for the positive class) and the names of the category columns."""
-
-    name: str
-    train: dict[str, pd.DataFrame]
-    test: dict[str, pd.DataFrame]
-    y_train: pd.Series
-    y_test: pd.Series
-    categorical: list[str]
-
-
 def _python_name(text: str) -> str:
     """``text`` with every character a Python name cannot hold replaced, so a rule over the one-hot columns reads as
     an expression."""
@@ -184,13 +189,16 @@ def _python_name(text: str) -> str:
 
 
 def load(entry: dict[str, Any], cache: Path, *, max_rows: int | None = None) -> Table:
-    """The suite's table, downloaded once and checked against its sha256, and split as the entry says."""
+    """The suite's table, downloaded once and checked against its sha256, split as the entry says, and its held-out
+    rows parted once, by class, into the choosing rows and the test rows (:func:`rules_tables.part_held_out`): the
+    two forms of its columns (:class:`Family`) for the training, the choosing and the test rows, the labels (1 for the
+    positive class) and the names of the category columns."""
     from sklearn.model_selection import train_test_split
 
     local = role_tables.files({**entry, "source": "url"}, cache)
     raw = pd.concat([pd.read_parquet(local[f["url"]]) for f in entry["files"]], ignore_index=True)
     raw.columns = entry["columns"]
-    y = (raw.pop(entry["target"]).astype(str) == str(entry["positive"])).astype(int).rename(entry["target"])
+    y = (raw.pop(entry["target"]).astype(str) == str(entry["positive"])).astype(int).to_numpy()
     raw = raw.drop(columns=entry.get("drop", []))
     categorical = [c for c in raw.columns if not pd.api.types.is_numeric_dtype(raw[c])]
     columns = raw.copy()
@@ -199,54 +207,75 @@ def load(entry: dict[str, Any], cache: Path, *, max_rows: int | None = None) -> 
     one_hot = pd.get_dummies(columns, columns=categorical, dtype=float)
     one_hot.columns = [_python_name(c) for c in one_hot.columns]
     split = entry["split"]
-    train_idx, test_idx = train_test_split(np.arange(len(y)), test_size=split["held_out"], stratify=y,
+    train_idx, held_idx = train_test_split(np.arange(len(y)), test_size=split["held_out"], stratify=y,
                                            random_state=split["seed"])
+    choose_idx, test_idx = rules_tables.part_held_out(held_idx, y, seed=SEED)
     if max_rows is not None and max_rows < len(train_idx):
         train_idx = np.sort(np.random.default_rng(split["seed"]).choice(train_idx, size=max_rows, replace=False))
     forms = {"columns": columns, "one-hot": one_hot}
-    return Table(entry["name"],
-                 {k: f.iloc[train_idx].reset_index(drop=True) for k, f in forms.items()},
-                 {k: f.iloc[test_idx].reset_index(drop=True) for k, f in forms.items()},
-                 y.iloc[train_idx].reset_index(drop=True), y.iloc[test_idx].reset_index(drop=True), categorical)
+
+    def rows(of: np.ndarray) -> dict[str, pd.DataFrame]:
+        return {form: frame.iloc[of].reset_index(drop=True) for form, frame in forms.items()}
+
+    return Table(entry["name"], 0, rows(train_idx), rows(choose_idx), rows(test_idx), y[train_idx], y[choose_idx],
+                 y[test_idx], categorical)
 
 
-def _timed(step: Callable[[], Any]) -> tuple[Any, float, str]:
-    """``(what the step returned, its seconds, "")``, or ``(None, seconds, the library's message)`` when the family
-    does not have the step."""
+def _timed(step: Callable[[], Any], what: str, *,
+           unavailable: tuple[type[Exception], ...] = ()) -> tuple[Any, float, str]:
+    """``(what the step returned, its seconds, "")``; ``(None, seconds, the library's message)`` when the step raises
+    one of ``unavailable``, the exceptions by which the library says the family does not have the step; and
+    ``(None, seconds, "failed: <type>: <message>")`` when it raises anything else, which is also said on the console
+    with ``what`` (the family and the step): a failure is recorded as one, never as a step the family lacks."""
     started = time.perf_counter()
     try:
         out = step()
-    except Exception as exc:                       # noqa: BLE001 - recorded as what the family does not have
-        return None, time.perf_counter() - started, f"{type(exc).__name__}: {exc}".splitlines()[0][:300]
+    except unavailable as exc:
+        return None, time.perf_counter() - started, _message(exc)
+    except Exception as exc:                       # noqa: BLE001 - recorded and said as a failure of the step
+        note = f"failed: {_message(exc)}"
+        print(f"explain_models.py: {what} {note}", file=sys.stderr)
+        return None, time.perf_counter() - started, note
     return out, time.perf_counter() - started, ""
 
 
+def _message(exc: Exception) -> str:
+    """An exception as a note: its type and the first line of its message, at most 300 characters."""
+    return f"{type(exc).__name__}: {exc}".splitlines()[0][:300]
+
+
 def explain(name: str, table: Table, out: Path, *, threads: int) -> dict[str, pd.DataFrame]:
-    """Train the family ``name`` and take it through parleml-mli; the rows of every results table for it."""
+    """Train the family ``name`` on the training rows and take it through parleml-mli; the rows of every results
+    table for it. The choosing rows choose parleml-mli's rules and are further training rows of the baselines; every
+    held-out number is measured on the test rows (the module's text)."""
     import joblib
-    from parleml_mli import ErrorTreeConfig, ExplanationsConfig, ProfilingConfig, RulesConfig, fit_profiler
-    from parleml_mli.result import build_explanations_result, build_rules_result
+    from parleml_mli import ExplanationsConfig, ModelExplanationConfig, explain_model
+    from parleml_mli.config import ErrorTreeConfig
+    from parleml_mli.result_builders import build_explanations_result
     from sklearn.metrics import average_precision_score, roc_auc_score
 
     family = FAMILIES[name]
     X, X_test = table.train[family.frame], table.test[family.frame]
     y, y_test = table.y_train, table.y_test
+    given = table.given()
     started = time.perf_counter()
     model = family.build(table.categorical, threads).fit(X, y)
     train_s = time.perf_counter() - started
     joblib.dump(model, out / f"{name}.model.joblib")
-    scores_train = model.predict_proba(X)[:, 1]
+    scores_given = model.predict_proba(given.train[family.frame])[:, 1]
     scores = model.predict_proba(X_test)[:, 1]
     row: dict[str, Any] = {
         "family": name, "label": family.label, "model": type(model).__name__, "reads": family.frame,
-        "columns": X.shape[1], "rows_train": len(X), "rows_test": len(X_test), "positives_test": int(y_test.sum()),
+        "columns": X.shape[1], "rows_train": len(X), "rows_choose": len(table.y_choose), "rows_test": len(X_test),
+        "positives_test": int(y_test.sum()),
         "train_s": round(train_s, 1), "auc": roc_auc_score(y_test, scores),
         "average_precision": average_precision_score(y_test, scores),
     }
     tables: dict[str, list[pd.DataFrame]] = {k: [] for k in TABLES}
 
-    result, row["profile_s"], row["profile_note"] = _timed(lambda: fit_profiler(
-        model=model, X=X, y=y, target_mask=(y == 1), X_test=X_test, y_test=y_test, config=ProfilingConfig()))
+    result, row["profile_s"], row["profile_note"] = _timed(lambda: explain_model(
+        model=model, X=X, y=y, target_mask=(y == 1), X_test=X_test, y_test=y_test, config=ModelExplanationConfig()),
+        f"{name}: explain_model")
     if result is None:
         tables["models"].append(pd.DataFrame([row]))
         return {k: pd.concat(v, ignore_index=True) if v else pd.DataFrame() for k, v in tables.items()}
@@ -254,9 +283,9 @@ def explain(name: str, table: Table, out: Path, *, threads: int) -> dict[str, pd
     shap = result.shap_computation_       # exact for every row, unless that would take long (a deep forest)
     row["shap_values"] = ("none" if shap is None else shap.method if shap.rows is None
                           else f"{shap.method}, {len(shap.rows):,} of {int(y.sum()):,} positive rows")
-    summary = result.summary_df
-    if "cluster_id" in summary.columns:
-        summary = summary[summary["cluster_id"] != -1]            # -1 holds the positive rows in no archetype
+    summary = result.summary_
+    if "archetype_id" in summary.columns:
+        summary = summary[summary["archetype_id"] != -1]          # -1 holds the positive rows in no archetype
     size = next((c for c in ("n_target_cases", "n") if c in summary.columns), None)
     row["archetypes"] = len(summary)
     row["archetype_rows_share"] = float(summary[size].sum()) / max(int(y.sum()), 1) if size else np.nan
@@ -264,46 +293,56 @@ def explain(name: str, table: Table, out: Path, *, threads: int) -> dict[str, pd
     if len(summary):
         tables["archetypes"].append(summary.assign(family=name))
 
-    rules, row["rules_s"], row["rules_note"] = _timed(lambda: build_rules_result(
-        result, RulesConfig(), X=X, y=y, X_holdout=X_test, y_holdout=y_test))
+    # _our_lists raises RuntimeError when no method could read the model, its message naming each method's reason:
+    # the family has no rules.
+    rules, row["rules_s"], row["rules_note"] = _timed(lambda: _our_lists(model, X, y, table, family.frame),
+                                                      f"{name}: extract_rules", unavailable=(RuntimeError,))
     if rules is not None:
         result.rules_ = rules
-        skipped = [str(reason) for reason in (getattr(rules, "engines_skipped", None) or [])]
-        if not rules.engine_summaries() and not row["rules_note"]:
-            row["rules_note"] = ("; ".join(skipped) or "no rule engine ran for this model")[:300]
-        for engine, listed in rules.engine_summaries().items():
+        skipped = [f"{method}: {reason}" for method, reason in rules.failed.items()]
+        if not len(rules) and not row["rules_note"]:
+            row["rules_note"] = ("; ".join(skipped) or "no rule method ran for this model")[:300]
+        for method, listed in rules.items():
             frame = listed.to_dataframe()
             frame = frame[frame["predicted_class"] == listed.positive_class]
             verdicts = frame["holds_up"].astype(str).value_counts()
-            row[f"{engine}_rules"] = len(frame)
+            row[f"{method}_rules"] = len(frame)
             for verdict in ("holds_up", "does_not_hold_up", "too_few_rows"):
-                row[f"{engine}_{verdict}"] = int(verdicts.get(verdict, 0))
+                row[f"{method}_{verdict}"] = int(verdicts.get(verdict, 0))
             for split, measured in (("train", listed.metrics), ("test", listed.metrics_holdout)):
                 for key in ("precision", "recall", "coverage"):
-                    row[f"{engine}_{key}_{split}"] = np.nan if measured is None else measured[key]
+                    row[f"{method}_{key}_{split}"] = np.nan if measured is None else measured[key]
             tables["rules"].append(frame.drop(columns=["n_samples_per_class", "n_samples_per_class_holdout"],
-                                              errors="ignore").assign(family=name, engine=engine))
+                                              errors="ignore").assign(family=name, method=method))
             if listed.cumulative is not None and listed.cumulative_holdout is not None:
-                tables["curves"].append(_engine_curve(name, engine, listed))
-                as_given = _engine_list(engine, listed, X, X_test)
-                tables["lists"].append(_about(name, as_given, y.to_numpy(), y_test.to_numpy()))
+                tables["curves"].append(_method_curve(name, method, listed))
+                as_given = _method_list(method, listed, X, X_test)
+                tables["lists"].append(_about(name, as_given, y, y_test))
                 if not listed.ordered:
                     tables["curves"].append(_precise_first_curve(name, as_given, y, y_test))
-                    tables["rules_apart"].append(_apart(name, as_given, y.to_numpy(), y_test.to_numpy()))
+                    tables["rules_apart"].append(_apart(name, as_given, y, y_test))
 
+    # Permutation importance and the error tree judge the model against the truth: the library computes them on the
+    # held-out rows it is given, here the test rows. The surrogate of the model's predictions describes the model's
+    # function and is grown on X, its fidelity measured on the fifth of X it was not grown on.
     explained, row["explanations_s"], row["explanations_note"] = _timed(lambda: build_explanations_result(
-        result, ExplanationsConfig(), X=X, y=y))
+        result, ExplanationsConfig(), X=X, y=y, X_test=X_test, y_test=y_test), f"{name}: explanations")
     if explained is not None:
         result.explanations_ = explained
         surrogate = explained.surrogate
+        row["importance_rows"] = _rows_read(explained, "permutation_importance")
         if surrogate is not None:
+            row["surrogate_rows"] = _rows_read(explained, "surrogate")
             row["surrogate_fidelity_train"] = surrogate.fidelity_train
             row["surrogate_fidelity_test"] = surrogate.fidelity_holdout
-    errors, row["error_tree_s"], row["error_tree_note"] = _timed(lambda: build_explanations_result(
-        result, ExplanationsConfig(error_tree=ErrorTreeConfig()), X=X, y=y).error_tree)
-    if errors is None and not row["error_tree_note"]:
+    judged, row["error_tree_s"], row["error_tree_note"] = _timed(lambda: build_explanations_result(
+        result, ExplanationsConfig.only(error_tree=ErrorTreeConfig()), X=X, y=y, X_test=X_test, y_test=y_test),
+        f"{name}: error tree")
+    errors = None if judged is None else judged.error_tree
+    if judged is not None and errors is None and not row["error_tree_note"]:
         row["error_tree_note"] = "no error tree was returned"
     if errors is not None:
+        row["error_tree_rows"] = _rows_read(judged, "error_tree")
         if result.explanations_ is not None:
             result.explanations_.error_tree = errors
         cohorts = errors.cohort_summary
@@ -322,26 +361,56 @@ def explain(name: str, table: Table, out: Path, *, threads: int) -> dict[str, pd
 
     if tables["curves"]:
         ours = pd.concat(tables["curves"], ignore_index=True)
-        lists = _baseline_lists(table, scores_train)
-        others = pd.concat([_list_curve(name, one, y.to_numpy(), y_test.to_numpy()) for one in lists],
-                           ignore_index=True)
+        lists = _baseline_lists(given, scores_given)
+        others = pd.concat([_list_curve(name, one, given.y_train, y_test) for one in lists], ignore_index=True)
         tables["curves"] = [ours, others]
         tables["comparison"].append(_comparison(name, pd.concat([ours, others], ignore_index=True), scores, y_test))
         for one in lists:
-            tables["lists"].append(_about(name, one, y.to_numpy(), y_test.to_numpy()))
-            tables["baseline_rules"].append(
-                baselines.rule_rows(one, y.to_numpy(), y_test.to_numpy()).assign(family=name))
+            tables["lists"].append(_about(name, one, given.y_train, y_test))
+            tables["baseline_rules"].append(baselines.rule_rows(one, given.y_train, y_test).assign(family=name))
     result.save(out / f"{name}.result.joblib")
     return {k: pd.concat(v, ignore_index=True) if v else pd.DataFrame() for k, v in tables.items()}
 
 
-def _engine_curve(family: str, engine: str, listed: Any) -> pd.DataFrame:
-    """An engine's list read from the top, as parleml-mli measured it: after each rule, the coverage, precision and
-    recall of the rules so far on the training rows and on the held-out rows."""
+def _our_lists(model: Any, X: pd.DataFrame, y: np.ndarray, table: Table, form: str) -> Any:
+    """parleml-mli's lists for the positive class, one per method of ``DEFAULT_RULE_METHODS``, each as
+    ``extract_rules`` gives it with no setting changed. Each is handed the choosing rows, then the test rows, marked
+    as the rows that choose nothing (:func:`rules_tables.held_rows`), as the sixteen-table evaluation hands them: the
+    list keeps the rules that hold up on the choosing rows, and its Test numbers and verdicts are the test rows'.
+    A method whose search fails is named in ``failed`` with its error; RuntimeError when every method failed."""
+    from parleml_mli.config import DEFAULT_RULE_METHODS, RulesConfig
+    from parleml_mli.rules import RuleListsByMethod, extract_rules
+
+    held, y_held, chooses = rules_tables.held_rows(table.choose[form], table.y_choose, table.test[form], table.y_test)
+    found = RuleListsByMethod()
+    for method in DEFAULT_RULE_METHODS:
+        try:
+            found[method] = extract_rules(model=model, X=X, y=y, X_test=held, y_test=y_held, chooses=chooses,
+                                          config=RulesConfig(method=method), positive_class=1)
+        except Exception as exc:                   # noqa: BLE001 - the method's failure, named as the library names it
+            found.failed[method] = _message(exc)
+    if not found:
+        said = "; ".join(f"{method}: {reason}" for method, reason in found.failed.items())
+        raise RuntimeError(f"extract_rules: no rule list could be extracted ({said}).")
+    return found
+
+
+def _rows_read(explained: Any, piece: str) -> str:
+    """The rows the piece ``piece`` of the explanations read, as the library records them: ``"test rows (n)"`` for
+    the held-out rows it was handed (the test rows), ``"training rows (n)"`` for the explained rows."""
+    read = (getattr(explained, "config", None) or {}).get("artifact_rows", {}).get(piece)
+    if not read:
+        return ""
+    return f"{'test' if read['rows'] == 'held_out' else 'training'} rows ({int(read['n_rows']):,})"
+
+
+def _method_curve(family: str, method: str, listed: Any) -> pd.DataFrame:
+    """A method's list read from the top, as parleml-mli measured it: after each rule, the coverage, precision and
+    recall of the rules so far on the training rows and on the test rows."""
     by_id = {rule.rule_id: rule for rule in listed.rules}
     train, test = listed.cumulative, listed.cumulative_holdout
     return pd.DataFrame({
-        "family": family, "method": f"parleml-mli {engine}", "rules": np.arange(1, len(train["rule_ids"]) + 1),
+        "family": family, "method": f"parleml-mli {method}", "rules": np.arange(1, len(train["rule_ids"]) + 1),
         "conditions": [by_id[i].n_conditions for i in train["rule_ids"]],
         "coverage_train": train["cum_coverage"], "precision_train": train["cum_precision"],
         "recall_train": train["cum_recall"], "coverage_test": test["cum_coverage"],
@@ -349,29 +418,28 @@ def _engine_curve(family: str, engine: str, listed: Any) -> pd.DataFrame:
     })
 
 
-def _engine_list(engine: str, listed: Any, X: pd.DataFrame, X_test: pd.DataFrame) -> baselines.RuleList:
-    """An engine's rules for the positive class in the order parleml-mli gives them, each with the rows it flags
-    by itself on the training and on the held-out rows."""
-    from parleml_mli.rules.summary import coerce_to_array
-
+def _method_list(method: str, listed: Any, X: pd.DataFrame, X_test: pd.DataFrame) -> baselines.RuleList:
+    """A method's rules for the positive class in the order parleml-mli gives them, each with the rows it flags
+    by itself on the training and on the test rows (a rule reads the list's columns, in the list's order)."""
     rules = [rule for rule in listed.rules if rule.predicted_class == listed.positive_class and not rule.is_default]
     flags = [np.stack([rule.evaluate(rows) for rule in rules])
-             for rows in (coerce_to_array(frame, listed.feature_names) for frame in (X, X_test))]
-    return baselines.RuleList(f"parleml-mli {engine}", [rule.text for rule in rules], flags[0].astype(bool),
+             for rows in (frame[list(listed.feature_names)].to_numpy() for frame in (X, X_test))]
+    return baselines.RuleList(f"parleml-mli {method}", [rule.text for rule in rules], flags[0].astype(bool),
                               flags[1].astype(bool), [rule.n_conditions for rule in rules])
 
 
-def _precise_first_curve(family: str, as_given: baselines.RuleList, y: pd.Series, y_test: pd.Series) -> pd.DataFrame:
-    """An engine's independent rules read as every baseline is: most precise first, by the lower bound of each
+def _precise_first_curve(family: str, as_given: baselines.RuleList, y: np.ndarray, y_test: np.ndarray
+                         ) -> pd.DataFrame:
+    """A method's independent rules read as every baseline is: most precise first, by the lower bound of each
     rule's precision on the training rows. The rules have no order of their own, so this is a reading of the same
     rules, not another list."""
     one = baselines.most_precise_first(f"{as_given.method}, most precise first", as_given.texts, as_given.train,
-                                       as_given.test, as_given.conditions, y.to_numpy())
-    return _list_curve(family, one, y.to_numpy(), y_test.to_numpy())
+                                       as_given.test, as_given.conditions, y)
+    return _list_curve(family, one, y, y_test)
 
 
 def _apart(family: str, as_given: baselines.RuleList, y: np.ndarray, y_test: np.ndarray) -> pd.DataFrame:
-    """The rows of ``rules_apart.csv`` for an engine's independent rules: its most precise rules that share few
+    """The rows of ``rules_apart.csv`` for a method's independent rules: its most precise rules that share few
     rows with one another (:func:`rule_baselines.apart`)."""
     return baselines.rule_rows(baselines.apart(as_given, y), y, y_test).assign(family=family)
 
@@ -382,7 +450,8 @@ def _about(family: str, one: baselines.RuleList, y: np.ndarray, y_test: np.ndarr
 
 
 def _list_curve(family: str, one: baselines.RuleList, y: np.ndarray, y_test: np.ndarray) -> pd.DataFrame:
-    """A list read from the top on the training and the held-out rows: a row of ``curves.csv`` per rule."""
+    """A list read from the top on the rows it was fitted on and on the test rows: a row of ``curves.csv`` per
+    rule."""
     train, test = baselines.curve(one.train, y), baselines.curve(one.test, y_test)
     return pd.DataFrame({
         "family": family, "method": one.method, "rules": train["rules"], "conditions": one.conditions,
@@ -392,11 +461,12 @@ def _list_curve(family: str, one: baselines.RuleList, y: np.ndarray, y_test: np.
     })
 
 
-def _baseline_lists(table: Table, scores_train: np.ndarray) -> list[baselines.RuleList]:
-    """The baselines' lists for a model with these scores on the training rows, each at every size."""
-    X, X_test = table.train["one-hot"], table.test["one-hot"]
-    y = table.y_train.to_numpy()
-    lists = [baselines.tree_rules("surrogate tree", X, scores_train, y, X_test, depth=d, seed=SEED, classify=False)
+def _baseline_lists(given: Table, scores: np.ndarray) -> list[baselines.RuleList]:
+    """The baselines' lists, each at every size, fitted on the rows of ``given`` (the training and the choosing
+    rows, :meth:`rules_tables.Table.given`) and the model's ``scores`` on them."""
+    X, X_test = given.train["one-hot"], given.test["one-hot"]
+    y = given.y_train
+    lists = [baselines.tree_rules("surrogate tree", X, scores, y, X_test, depth=d, seed=SEED, classify=False)
              for d in baselines.TREE_DEPTHS]
     lists += [baselines.tree_rules("tree on the labels", X, y, y, X_test, depth=d, seed=SEED, classify=True)
               for d in baselines.TREE_DEPTHS]
@@ -404,14 +474,14 @@ def _baseline_lists(table: Table, scores_train: np.ndarray) -> list[baselines.Ru
     return lists
 
 
-def _comparison(family: str, curves: pd.DataFrame, scores: np.ndarray | None, y_test: pd.Series) -> pd.DataFrame:
-    """Every list at each coverage of :data:`rule_baselines.COVERAGES` on the held-out rows, and, given its
+def _comparison(family: str, curves: pd.DataFrame, scores: np.ndarray | None, y_test: np.ndarray) -> pd.DataFrame:
+    """Every list at each coverage of :data:`rule_baselines.COVERAGES` on the test rows, and, given its
     ``scores``, the model itself."""
     rows = []
     for coverage in baselines.COVERAGES:
         if scores is not None:
             rows.append({"family": family, "method": "the model's highest scores", "at_coverage": coverage,
-                         **baselines.model_reference(scores, y_test.to_numpy(), coverage)})
+                         **baselines.model_reference(scores, y_test, coverage)})
         for method, points in curves.groupby("method", sort=False):
             held = points.rename(columns={"coverage_test": "coverage", "precision_test": "precision",
                                           "recall_test": "recall"})
@@ -471,17 +541,19 @@ def rule_libraries(name: str, table: Table, out: Path, *, minutes: float = 30.0)
     gave nothing. A library that takes a fitted model reads the family's saved one, on the columns that model
     reads; one that fits its own trees gets the table with one column per category value, as RuleFit does. Each
     library works in a process of its own and is stopped after ``minutes``: on a large forest a method that
-    combines the trees' rules may not finish, and the row then says so."""
+    combines the trees' rules may not finish, and the row then says so. Every library is handed the training and
+    the choosing rows as its training rows, as every baseline is, and measured on the test rows."""
     family = FAMILIES[name]
-    y, y_test = table.y_train.to_numpy(), table.y_test.to_numpy()
+    given = table.given()
+    y, y_test = given.y_train, table.y_test
     curves, listed, about, texts = [], [], [], []
     for label, (_, reads_model) in baselines.LIBRARIES.items():
         frame = family.frame if reads_model else "one-hot"
         started = time.perf_counter()
         one, note = _in_time(_library_list, (label, out / f"{name}.model.joblib" if reads_model else None,
-                                             table.train[frame], y, table.test[frame]), minutes)
+                                             given.train[frame], y, table.test[frame]), minutes)
         listed.append({"family": name, "library": label, "reads": "the fitted model" if reads_model else
-                       "the training rows (its own trees)", "rules": 0 if one is None else len(one.texts),
+                       "the training and choosing rows (its own trees)", "rules": 0 if one is None else len(one.texts),
                        "seconds": round(time.perf_counter() - started, 1), "note": note})
         if one is not None and one.texts:
             curves.append(_list_curve(name, one, y, y_test))
@@ -512,14 +584,22 @@ def _forget(path: Path, families: Sequence[str]) -> None:
         kept[~kept["family"].isin(list(families))].to_csv(path, index=False)
 
 
+def recorded(out: Path) -> dict[str, Any]:
+    """The ``run.json`` of the folder of results ``out``, refused unless a run of this design (:data:`DESIGN`)
+    wrote it: results of another design measure other rows and are never mixed with this one's."""
+    record = out / "run.json"
+    if not record.exists():
+        raise SystemExit(f"{out} holds no run.json: run explain_models.py first")
+    run = json.loads(record.read_text(encoding="utf-8"))
+    if run.get("design") != DESIGN:
+        raise SystemExit(f"{out} holds a run of design {run.get('design', 1)}, and this script is of design {DESIGN} "
+                         "(the held-out rows parted into choosing rows and test rows): its results are not read. "
+                         "Run explain_models.py again into another folder.")
+    return run
+
+
 def _versions() -> dict[str, str]:
-    found = {}
-    for package in RECORDED:
-        try:
-            found[package] = version(package)
-        except PackageNotFoundError:
-            found[package] = "not installed"
-    return found
+    return {package: installed(package) or "not installed" for package in RECORDED}
 
 
 def _append(path: Path, frame: pd.DataFrame) -> None:
@@ -541,6 +621,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--threads", type=int, default=4, help="the threads each model trains with")
     parser.add_argument("--max-rows", type=int, default=None,
                         help="a seeded sample of the training rows: a quick look, not a result to quote")
+    parser.add_argument("--build", default=None,
+                        help="the name of the build of parleml-mli that runs, recorded in run.json beside its version")
     parser.add_argument("--again", action="store_true",
                         help="run the named families again: what the folder of results holds of them is replaced "
                              "(run --rule-libraries for them afterwards)")
@@ -561,7 +643,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     out = Path(args.out) if args.out else HERE / "results" / suite["name"]
     out.mkdir(parents=True, exist_ok=True)
     if args.rule_libraries:
-        before = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        before = recorded(out)
         table = load(entry, Path(args.cache), max_rows=before["max_rows"])
         warnings.filterwarnings("ignore")
         for name in names:
@@ -576,9 +658,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"  {row.library}: {row.rules} rules in {row.seconds}s" + (f"; {row.note}" if row.note else ""),
                       flush=True)
         return 0
+    require_release("parleml-mli", "requirements-mli.txt", "explain_models.py")
     table = load(entry, Path(args.cache), max_rows=args.max_rows)
-    run = {"suite": suite["name"], "table": entry["name"], "rows_train": len(table.y_train),
-           "rows_test": len(table.y_test), "max_rows": args.max_rows, "threads": args.threads, "seed": SEED,
+    run = {"design": DESIGN, "suite": suite["name"], "table": entry["name"], "rows_train": len(table.y_train),
+           "rows_choose": len(table.y_choose), "rows_test": len(table.y_test),
+           "choosing_share": rules_tables.CHOOSING_SHARE, "max_rows": args.max_rows, "threads": args.threads,
+           "seed": SEED, "build": args.build,
            "python": platform.python_version(), "machine": platform.platform(), "versions": _versions()}
     record = out / "run.json"
     if record.exists():

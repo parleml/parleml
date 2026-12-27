@@ -1,0 +1,262 @@
+{
+  "name": "rules16",
+  "description": "16 public binary tables for rules_tables.py, from 748 to 45,211 rows: the 15 binary tables of TabArena-24, each on TabArena's own first three folds, and the bank's telephone campaign of explain1.json, split three times into training rows (two thirds) and held-out rows (one third), stratified on the target, drawn with the seeds 0, 1 and 2.",
+  "selection_rule": "Every binary table of tabarena24.json, a suite pinned by revision and digest before this evaluation existed, and the one table the pages about parleml-mli already use. No table is added or left out after a result is seen. The class the rules are about is the less frequent class of each table.",
+  "datasets": [
+    {
+      "name": "blood-transfusion-service-center",
+      "rows": 748,
+      "tabarena_task": 363621,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "blood_transfusion/019d7366-d9d0-777d-b0ae-e7a5175f7f09",
+      "sha256": {
+        "table": "3c6b662f1c9d29395ff3315eabd66447141b483d2690f36099933edb657c9b22",
+        "task": "a85fb353a0a70b35021e722a9d9484d4680deb91fe9e8222cda7a86d5ff99db5",
+        "splits": "b7af4aafce6116d1accf27ab815dc2da661c9e9fca044d8060c7de11a389d4c8",
+        "dtypes": "34bbfa08dec12da93e7a1aff5daa6c43e216a5932dd749d82d159f7ccd287ded"
+      },
+      "licence": "CC BY 4.0 (TabArena's curated dataset metadata, read 2026-12-12; source: UCI, https://doi.org/10.24432/C5GS39)"
+    },
+    {
+      "name": "qsar-biodeg",
+      "rows": 1054,
+      "tabarena_task": 363696,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "qsar_biodeg/019d7369-5170-7d75-8932-e2a5778ee70b",
+      "sha256": {
+        "table": "8faa53bf1c7548243e3587b5558dad173235aa96c39ade4508084ba304c687ef",
+        "task": "156ae0bc07395e7818f05b73c26b3f14a95d62aabbaf4b2ce28da7068e0c8fba",
+        "splits": "9c414992733410a1793d5217a46d6d9d4d70d114598b0c8bce34609cb741740e",
+        "dtypes": "1696ec9248ea83702b47bfc4fac2ab6b557857d5cdc367c4c4743b5d796d872b"
+      },
+      "licence": "CC BY 4.0 (TabArena's curated dataset metadata, read 2026-12-12; source: UCI, https://doi.org/10.24432/C5H60M)"
+    },
+    {
+      "name": "Fitness_Club",
+      "rows": 1500,
+      "tabarena_task": 363671,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "fitness_club/019d7367-aced-7960-94c9-b19b393cb0ad",
+      "sha256": {
+        "table": "d6ebb63f773b551b5ec522a75595325b1c3e1f9078d381c9c135de9468c39458",
+        "task": "94bcfa1574cdb9c78950d97ed14a2eae1384ba30685cf59b7ca48b21b47b964d",
+        "splits": "de669a26c3f321990fadda55f9f0a749fca36c0b7cbb9f23ab30bb100de4fb52",
+        "dtypes": "d5d6da326885b6d5560a56ebdba1def972b0de0c88ec6a9d3e4485547187440d"
+      },
+      "licence": "Public Domain (TabArena's curated dataset metadata, read 2026-12-12; source: Kaggle, https://www.kaggle.com/datasets/ddosad/datacamps-data-science-associate-certification)"
+    },
+    {
+      "name": "Is-this-a-good-customer",
+      "rows": 1723,
+      "tabarena_task": 363682,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "bad_customer_detection/019d7366-8875-7ee1-8f3b-5ad96bdd2324",
+      "sha256": {
+        "table": "23f778e4a470aa51a0323c265af24787c3955a8489c8dadb9d4a671a04e7159b",
+        "task": "f9f1ad5fd5c9098d49a6b45805e6e25fc82f46fe80d7d625d48f059087b45fda",
+        "splits": "8e05cdfc5686e53c6010178f876748a3ee711534a858797eafd90a785a683485",
+        "dtypes": "461d186e26f1aa46995cb77a12b8f23541417920a6dae2b90edeb144eb2e2265"
+      },
+      "licence": "CC0: Public Domain (TabArena's curated dataset metadata, read 2026-12-12; source: Kaggle, https://www.kaggle.com/datasets/podsyp/is-this-a-good-customer)"
+    },
+    {
+      "name": "Marketing_Campaign",
+      "rows": 2240,
+      "tabarena_task": 363684,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "marketing_campaign/019d7441-e83d-7bb2-bed5-7eb8a1ad36f6",
+      "sha256": {
+        "table": "9700b9fa7f7bd3176dd1f539ea95fc1d6cb58496f376b7ee92696209315ca9ff",
+        "task": "2d8d1268d975fc2e01a690b19c4eb8ffbb5a9c0480ebc800316184359afc289e",
+        "splits": "7c5ea0d3fac92b54aaa9c5e8b17af79a6b85e3d96d324bba7ec8739568b3518a",
+        "dtypes": "4b243d909c7e1789f6b777d183b176fa237a8d40ca8f1be30f971e9be81d7b86"
+      },
+      "licence": "Public (TabArena's curated dataset metadata, read 2026-12-12; source: Kaggle, https://www.kaggle.com/datasets/rodsaldanha/arketing-campaign)"
+    },
+    {
+      "name": "hazelnut-spread-contaminant-detection",
+      "rows": 2400,
+      "tabarena_task": 363674,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "hazelnut_spread_contaminant_detection/019d7367-e731-79fc-9677-4c5d1bab73ff",
+      "sha256": {
+        "table": "f7c756a69c38ed7191b3f0b1030eee86150041c6aef04b52aa1b1a083d875199",
+        "task": "0801c08d263ee6361f3b0f41e8ac2a9c11af67bfca94c85cd45ae62db19224a2",
+        "splits": "294c3e5ca9aeb1ce0bfb0e1593726dcf0197173d14d61519d5983c4de2619ff8",
+        "dtypes": "6def096f618ee8e2a943fbf9c7b1f3dd6fb265f55e32a89734ba5be40cd67922"
+      },
+      "licence": "CC BY-SA (TabArena's curated dataset metadata, read 2026-12-12; source: OpenML, https://www.openml.org/d/45538)"
+    },
+    {
+      "name": "taiwanese_bankruptcy_prediction",
+      "rows": 6819,
+      "tabarena_task": 363706,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "taiwanese_bankruptcy_prediction/019d7369-df9e-716f-974e-19cc910078ee",
+      "sha256": {
+        "table": "895ed08e417b0be8cf2c6fc759b7b329bd2161e7d09f72bd13732c399d302464",
+        "task": "f045a371a493b3941befa756ab0ee3fdb71b6633cd95dffd5288561cd09a06b2",
+        "splits": "2a4be7d28712a3f2abb7237d95608cb4c80cfaa8a541892a9b0a2052ee0488fe",
+        "dtypes": "1ce6449680c1c29024fac3f0cedd32b0fd5fade5c74eaa733d008de8a3535a8f"
+      },
+      "licence": "CC BY 4.0 (TabArena's curated dataset metadata, read 2026-12-12; source: UCI, https://doi.org/10.24432/C5004D)"
+    },
+    {
+      "name": "NATICUSdroid",
+      "rows": 7491,
+      "tabarena_task": 363689,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "naticusdroid_android_permissions_dataset/019d7368-f37d-77e2-be2e-0d8d94e9c27d",
+      "sha256": {
+        "table": "1c24fc1c0dfc8517ed32639a665a6f92826d305106b5940c17c2ed68dda7f5ae",
+        "task": "7d723b0de11b8b3238368b9f871ae80e7ae0ed17bad661fd0bebda045ed1b1fc",
+        "splits": "868d0e4a3eed82eaead948bb32d5e7ff7a10f34d31c27186feeb184de7e19408",
+        "dtypes": "e7c978e446d1fdf1cd068ce35f079116c09cecc5151f5df004b971639720ae85"
+      },
+      "licence": "CC BY 4.0 (TabArena's curated dataset metadata, read 2026-12-12; source: UCI, https://doi.org/10.24432/C5FS64)"
+    },
+    {
+      "name": "coil2000_insurance_policies",
+      "rows": 9822,
+      "tabarena_task": 363624,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "coil_2000/019d7366-fdc2-7225-a22c-314c624711f6",
+      "sha256": {
+        "table": "20a004a139c1e2b7dfa6f60d174bf30e64923708eb35d5dd6ac32e8dded19f52",
+        "task": "8660a9a3fdb62f4f1f83b5e7285dce09e3af7d5e321d5c6d6a8c3134b6ddb421",
+        "splits": "13e69efebb276b29e3ba9d844ffe65095133e58dbb0f7910b44d6210d97dbc5b",
+        "dtypes": "3e30863865d9d74fc229ccbce44b46c05bba3bff11e75db2c65a1cb007088988"
+      },
+      "licence": "CC BY 4.0 (TabArena's curated dataset metadata, read 2026-12-12; source: UCI, https://doi.org/10.24432/C5630S)"
+    },
+    {
+      "name": "heloc",
+      "rows": 10459,
+      "tabarena_task": 363676,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "heloc/019d7368-0a52-7460-abf5-b78381cf69f0",
+      "sha256": {
+        "table": "ef23988a3b070b5e1c00533e5201fe62b7bc6b28b8e802fbfa64ee7148d5fe26",
+        "task": "e10ced92a2e6549963e33f16265e717d520bade723f147ae5aa588eaa20a17d4",
+        "splits": "fabdf6768fa00489b688f2ddbea20eaa35a3f9272334e5404449a4589af8c73c",
+        "dtypes": "4b4034db6c31c68351bf2b143dc84ca80a907f4883121be4f5587471b26040c2"
+      },
+      "licence": "Public (TabArena's curated dataset metadata, read 2026-12-12; source: Kaggle, https://www.kaggle.com/datasets/averkiyoliabev/home-equity-line-of-creditheloc)"
+    },
+    {
+      "name": "jm1",
+      "rows": 10885,
+      "tabarena_task": 363712,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "jm1/019d7368-7f0b-74da-a01f-3c5e7dd31dab",
+      "sha256": {
+        "table": "09973ec3f30c6c22c83cdaebb8a089e36fcd988a882c6d39891897a9e831ad27",
+        "task": "666fce4a460ef10d2b079d30eb6e7db2bff727edcb110f86d3be16f99d58623a",
+        "splits": "2a6df8b3073562bbdfcfa826a9982b93c4f74a59e869f9b2ca87b4f71b6f6b23",
+        "dtypes": "e53e7d10cf6b778b08155c00ba8a6be8589787a15921782aa1b6fb80cc49922b"
+      },
+      "licence": "Public Domain (TabArena's curated dataset metadata, read 2026-12-12; source: OpenML, https://www.openml.org/d/1053)"
+    },
+    {
+      "name": "E-CommereShippingData",
+      "rows": 10999,
+      "tabarena_task": 363632,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "ecommerce_shipping/019d7367-8a04-7bf2-8ab2-68d1726cf31e",
+      "sha256": {
+        "table": "8e017db2e2f6a64536834f3ce5d4b166cd9468aea2de5229e2e10db5e0f8463a",
+        "task": "7d0101ecc6d2e4d315d8aa914b457983247535258a56ab380b1b9fae7c1d26d1",
+        "splits": "a9a74fadb14e06b745d510f19d53113e7cb53442875dca0b659c00e9597e01e0",
+        "dtypes": "417f52f75f71793e8c14e16faed546f9718d145824d335118c4a53937b785899"
+      },
+      "licence": "Public Domain (TabArena's curated dataset metadata, read 2026-12-12; source: Kaggle, https://www.kaggle.com/datasets/prachi13/customer-analytics)"
+    },
+    {
+      "name": "online_shoppers_intention",
+      "rows": 12330,
+      "tabarena_task": 363691,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "online_shoppers_purchasing_intention_dataset/019d7445-801c-7a91-831e-5f6725779505",
+      "sha256": {
+        "table": "681eee9141c54454bc7bdb0579624371a2e65b6b35a1ac2d5601a00cef441a42",
+        "task": "c10edc04d4657e7af510e89ca67acf47d121d2e1d672d5d4b76e46e774b2bc20",
+        "splits": "d837783133c153bdb9a8ff5fefe3e3648a3a22cd6791f7ee6a88a631d2378974",
+        "dtypes": "01ed9ae63f7853065062da1ead5b4b8bc0eab8dc204b05813b0c32b0e54b0ae7"
+      },
+      "licence": "CC BY 4.0 (TabArena's curated dataset metadata, read 2026-12-12; source: UCI, https://doi.org/10.24432/C5F88Q)"
+    },
+    {
+      "name": "HR_Analytics_Job_Change_of_Data_Scientists",
+      "rows": 19158,
+      "tabarena_task": 363679,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "hr_analytics/019d7368-56c6-75a9-b489-eb6faf376ce5",
+      "sha256": {
+        "table": "8d465702d7bac8798e8e9343b8407e4f70043c8100b0b275a57aad8d8e9406e7",
+        "task": "e1c1a330113ed43f2c26f746640610a08c48f86dd43c677b69749516e3f7c72c",
+        "splits": "f895870b570755236bf0225b741dd7b7cf7a3cb235ca181cf9e5551e6d6891cd",
+        "dtypes": "72233f1a57be6488e2a8421661008058de22c61db6397a53a5bf31b1c39efe95"
+      },
+      "licence": "CC0: Public Domain (TabArena's curated dataset metadata, read 2026-12-12; source: Kaggle, https://www.kaggle.com/datasets/arashnic/hr-analytics-job-change-of-data-scientists)"
+    },
+    {
+      "name": "credit_card_clients_default",
+      "rows": 30000,
+      "tabarena_task": 363627,
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "credit_card_clients_default/019d7367-23b0-7125-9a7b-9ad1a90dc75d",
+      "sha256": {
+        "table": "292e309bcaff0d0a2ca22263fb59764d4db0347ccc35b60d09b48653016e8ed7",
+        "task": "e47603aa3f8924398d408be5340a07580cc0cfb6109ee8ffb7a0fea3b40cff7e",
+        "splits": "a6d7d51aac63d283493f3c93f74a74be832d1fc48e8d8a28b290b66b6f489841",
+        "dtypes": "2cde0b65b7aaf05f4c5c3c3d6b3ae37cbc565f8f0c81d3092b1661e57095a974"
+      },
+      "licence": "CC BY 4.0 (TabArena's curated dataset metadata, read 2026-12-12; source: UCI, https://doi.org/10.24432/C55S3H)"
+    },
+    {
+      "name": "bank_marketing",
+      "rows": 45211,
+      "origin": "UCI Bank Marketing, bank-full (S. Moro, P. Rita and P. Cortez, 2014), as OpenML 1461 serves it. OpenML names the columns V1 to V16 and Class; the names here are the source's own, in its order. duration is dropped: the length of the call is known only after the call, when its outcome is known too (the source's own note).",
+      "licence": "CC BY 4.0 (UCI Machine Learning Repository)",
+      "files": [
+        {
+          "url": "https://data.openml.org/datasets/0000/1461/dataset_1461.pq",
+          "format": "parquet",
+          "sha256": "8a8bc2a12d8151da589f24d01e990a3690fc4259727a9797a24be4ae748b056c"
+        }
+      ],
+      "columns": [
+        "age",
+        "job",
+        "marital",
+        "education",
+        "default",
+        "balance",
+        "housing",
+        "loan",
+        "contact",
+        "day",
+        "month",
+        "duration",
+        "campaign",
+        "pdays",
+        "previous",
+        "poutcome",
+        "subscribed"
+      ],
+      "target": "subscribed",
+      "positive": "2",
+      "drop": [
+        "duration"
+      ],
+      "split": {
+        "held_out": 0.3333,
+        "seeds": [
+          0,
+          1,
+          2
+        ]
+      }
+    }
+  ]
+}

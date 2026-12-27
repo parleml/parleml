@@ -89,7 +89,7 @@ def _split(n: int = 20) -> Split:
 def test_the_harness_version_pins_what_the_arms_fit() -> None:
     # A change to what an arm fits changes a result: bump HARNESS_VERSION with it, then update this pin.
     lightgbm = ROSTERS["lightgbm"]
-    assert HARNESS_VERSION == 12
+    assert HARNESS_VERSION == 13
     assert hyperparameters("autogluon", lightgbm, 0) == {"GBM": [{}]}
     # parleml-fe is fitted once ahead of AutoGluon on the bag folds, and each bag fold model reads its own fold's
     # attributes (compare_fe.py's parleml-fe arms); the linear model reads its form as it is.
@@ -98,8 +98,11 @@ def test_the_harness_version_pins_what_the_arms_fit() -> None:
         "GBM": [{arms.FEATURE_STAGE_KEY: fe_stage.stage("lightgbm", "k")}]}
     assert compare_fe.arm_models("parleml-fe", "linear", _split(), seed=0, ahead="k") == {
         fe_stage.FormedLinearModel: [{arms.FEATURE_STAGE_KEY: fe_stage.stage("linear", "k")}]}
+    # Which families run by default changes no fit's record (each family is its own roster), so records of a run
+    # without the neural net report with the neural net's; the reference is a roster of its own.
     assert compare_fe.DEFAULT_FAMILIES == ("lightgbm", "xgboost", "catboost", "random_forest", "extra_trees",
-                                           "linear")
+                                           "linear", "neural_net")
+    assert compare_fe.arm_models("autogluon", "tabpfn", _split(), seed=0) == {"TABPFN-3": [{}]}
     assert hyperparameters("autogluon-prep", lightgbm, 0) == {"GBM": [prep_lightgbm(0)]}
     stage = candidate_stage(0, keep_raw_categories=False)
     assert with_tabprep(lightgbm, 0) == {"GBM": [{"ag_args": {"name_prefix": "Prep"}, arms.FEATURE_STAGE_KEY: stage}]}
@@ -444,6 +447,22 @@ def test_the_reports_mean_lift_says_over_how_many_datasets_when_a_failure_leaves
     assert "over 1 of" not in render(records[:2])
 
 
+def test_a_dataset_without_an_error_ratio_stays_a_tie_and_the_report_says_how_many_ties_are_such() -> None:
+    """A perfect arm on every split has no error ratio and no interval: counted as a tie, as before, and said."""
+    y = np.linspace(0, 1, 50)
+    records = [{**_record(a, 0, y, y + (0.2 if a == "autogluon" else 0.1)), "failed_attempts": 0}
+               for a in ("autogluon", "parleml")]
+    records += [{**_record("autogluon", 0, y, y + 0.2), "dataset": "big", "rows_train": 90, "failed_attempts": 0},
+                {**_record("parleml", 0, y, y), "dataset": "big", "rows_train": 90, "failed_attempts": 0}]
+    lifts = {name: compare(fits, "autogluon", "rmse") for name, fits in reporting.by_dataset(records).items()}
+    assert {name: verdict(x) for name, x in lifts.items()} == {"toy": "win", "big": "tie"}
+    assert reporting.unrated(list(lifts.values())) == 1
+    text = render(records)
+    assert ("2 datasets: 1 win, 1 tie, 0 losses (of the ties, 1 without an error ratio: an arm's error is zero "
+            "there); lift over all datasets +50.00% over 1 of 2 datasets.") in text
+    assert "without an error ratio" not in render(records[:2])
+
+
 def test_the_report_names_a_blend_by_its_members_and_lists_weakened_and_short_fits(tmp_path: Path) -> None:
     y = np.linspace(0, 1, 50)
     blend = {"shipped": "WeightedEnsemble_L2", "shipped_specs": ["GBM:gbdt", "GBM:candidates"],
@@ -514,6 +533,26 @@ def test_the_report_refuses_another_harness_version_and_mixed_runs(tmp_path: Pat
         report.runs(read([mixed]), ["autogluon"], report.TITLES)
 
 
+def test_the_fe_report_takes_a_fit_made_on_another_machine_only_when_asked() -> None:
+    """A fit made again on another machine completes a run when the report is told so: the same libraries, settings
+    and seed give the same scores anywhere. Unasked it is refused, and a difference in anything else stays refused."""
+    y = np.zeros(5)
+    here = [{**_record(arm, fold, y, y), "roster": "lightgbm", "parleml_fe_code": "fe1"}
+            for arm in ("autogluon", "parleml-fe") for fold in (0, 1)]
+    elsewhere = {**here[1], "machine": {**ENV["machine"], "processor": "another cpu", "ram_gb": 64}}
+    records = [here[0], elsewhere, *here[2:]]
+    with pytest.raises(SystemExit, match="differ in machine"):
+        fe_report.comparison_records(records)
+    assert len(fe_report.comparison_records(records, several_machines=True)) == 4
+    made = report.runs(records, ["autogluon", "parleml-fe"], fe_report.TITLES, several_machines=True)
+    assert "machine cpu, 16 GB (1 of 2 fits); another cpu, 64 GB (1 of 2 fits)" in made
+    assert made.count("another cpu") == 1                       # the other arm's line names its one machine plainly
+    with pytest.raises(SystemExit, match="differ in machine"):
+        report.runs(records, ["autogluon"], fe_report.TITLES)
+    with pytest.raises(SystemExit, match="differ in seed"):
+        fe_report.comparison_records([here[0], {**elsewhere, "seed": 1}], several_machines=True)
+
+
 def test_a_torn_last_line_is_skipped_by_resume_and_report_and_the_next_record_starts_a_line(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     y = np.linspace(0, 1, 5)
@@ -522,6 +561,8 @@ def test_a_torn_last_line_is_skipped_by_resume_and_report_and_the_next_record_st
     path.write_text("\n".join(whole) + "\n" + whole[0][:40], encoding="utf-8")
     assert len(recorded(path)) == 2 and len(read([path])) == 2
     assert "line 3 is not a whole record" in capsys.readouterr().err
+    # Said once per process, however often the file is read.
+    assert len(recorded(path)) == 2 and len(read([path])) == 2 and "not a whole record" not in capsys.readouterr().err
     append(path, _record("autogluon-prep", 0, y, y))
     assert [json.loads(line)["arm"] for line in path.read_text(encoding="utf-8").splitlines()[3:]] == [
         "autogluon-prep"]
@@ -723,6 +764,38 @@ def test_a_failed_fits_record_keeps_the_exceptions_type_and_never_its_message() 
         assert out["failed_at"].startswith("test_harness.py:")
 
 
+def test_a_fit_out_of_disk_or_memory_records_nothing_and_stops_the_run(tmp_path: Path) -> None:
+    """A full disk or a MemoryError says nothing of the arm: no record (which would count as a loss and be skipped by
+    a relaunch), and the run stops with what to do; any other error is the fit's result."""
+    import errno
+
+    from recording import OutOfResources, out_of, record_fit
+
+    def failing(exc: BaseException) -> Callable[[dict], dict]:
+        def fit(_: dict) -> dict:
+            raise exc
+        return fit
+
+    def wrapped() -> None:                              # a library that re-raises the error as its own
+        try:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        except OSError as inner:
+            raise RuntimeError("could not save the model") from inner
+
+    for exc, short in ((MemoryError(), "memory"), (OSError(errno.ENOSPC, "full"), "disk"),
+                       (OSError(22, "disk full", None, 112), "disk")):
+        with pytest.raises(OutOfResources, match=f"ran out of {short}.*Nothing was recorded.*run the same command"):
+            record_fit({"arm": "parleml-fe"}, tmp_path / "fit.log", failing(exc))
+        assert (tmp_path / "fit.log").exists()
+    try:
+        wrapped()
+    except RuntimeError as caught:
+        assert out_of(caught) == "disk"
+    assert issubclass(OutOfResources, SystemExit) and out_of(ValueError("x")) is None
+    assert out_of(OSError(errno.ENOENT, "missing")) is None
+    assert record_fit({"arm": "a"}, tmp_path / "fit.log", failing(ValueError("x")))["error"] == "ValueError"
+
+
 def test_fits_are_named_by_dataset_repeat_fold_roster_and_arm() -> None:
     assert all("-" not in roster for roster in ROSTERS)
     assert fit_name("blood-transfusion-service-center", 0, 2, "lightgbm", "autogluon-prep") == (
@@ -819,7 +892,7 @@ def test_every_roster_names_the_same_models_for_both_tools() -> None:
 def test_a_parleml_older_than_the_stage_gate_or_another_autogluon_is_refused(
         monkeypatch: pytest.MonkeyPatch) -> None:
     installed = {"parleml-ml4": "0.8.0", "autogluon.tabular": AUTOGLUON_VERSION}
-    monkeypatch.setattr(arms, "_installed", installed.get)
+    monkeypatch.setattr(arms, "installed", installed.get)
     monkeypatch.setattr(arms, "_requires", lambda package: ["parleml-fe==0.9.0"])
     with pytest.raises(SystemExit, match=r"parleml-ml4 0\.8\.0 is older than this benchmark needs \(0\.9\.0\)"):
         require(["parleml"])
@@ -857,19 +930,20 @@ def test_the_neural_net_roster_needs_pytorch_before_any_fit(monkeypatch: pytest.
     """AutoGluon installs PyTorch only with its neural-net extras: without it every AutoGluon fit of the neural net
     would fail, and each failure would count as a ParleML win."""
     installed = {"autogluon.tabular": AUTOGLUON_VERSION}
-    monkeypatch.setattr(arms, "_installed", installed.get)
+    monkeypatch.setattr(arms, "installed", installed.get)
     require(["autogluon"], [ROSTERS["lightgbm"], ROSTERS["ensemble"]])
     with pytest.raises(SystemExit, match="AutoGluon's NeuralNetTorch needs PyTorch, which is not installed"):
         require(["autogluon"], [ROSTERS["neural_net"]])
-    # The comparison of parleml-fe with TabPrep asks for its neural net alone, and names the PyTorch to install.
+    # The comparison of parleml-fe with TabPrep fits the neural net by default, and names the PyTorch to install.
     with pytest.raises(SystemExit, match=r'needs PyTorch, which is not installed: pip install "torch>=2\.10,<2\.14"'):
-        require(["autogluon"], [ROSTERS[f] for f in compare_fe.FAMILIES], "requirements-fe.txt")
-    require(["autogluon"], [ROSTERS[f] for f in compare_fe.DEFAULT_FAMILIES], "requirements-fe.txt")
+        require(["autogluon"], [ROSTERS[f] for f in compare_fe.DEFAULT_FAMILIES], "requirements-fe.txt")
+    require(["autogluon"], [ROSTERS[f] for f in compare_fe.DEFAULT_FAMILIES if f != "neural_net"],
+            "requirements-fe.txt")
     installed["torch"] = "2.10.0"
     require(["autogluon"], [ROSTERS["neural_net"]])
-    # Both requirements files install it, so both environments hold the same libraries.
+    # Every requirements file installs it, so every environment holds the same libraries.
     here = Path(__file__).parent
-    for name in ("requirements.txt", "requirements-autogluon.txt"):
+    for name in ("requirements.txt", "requirements-autogluon.txt", "requirements-fe.txt"):
         assert any(line.startswith("torch") for line in (here / name).read_text(encoding="utf-8").splitlines())
 
 
@@ -1087,21 +1161,198 @@ def test_the_suite_of_fetched_tables_states_each_tables_terms() -> None:
 def test_the_library_comparison_tells_parleml_fe_a_tables_roles(tmp_path: Path,
                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
     """``compare_fe.py`` on a suite with roles: every arm reads the same frame, parleml-fe is told the text, token,
-    code and messy columns as its ``Columns`` takes them, and a column only ParleML's engine reads is a category."""
+    code and messy columns and the domains as its ``Columns`` takes them (a domain by the library's name of it), and a
+    column of a domain the library does not read is a category."""
     import role_tables
 
     suite, entry = _role_suite(tmp_path, monkeypatch)
-    entry["roles"]["domains"] = {"url": ["city"]}
+    entry["roles"]["domains"] = {"zip": ["city"]}
     split = compare_fe.load_split(suite, entry, 0, tmp_path, 0)
-    assert split.roles == {"text": ["note"], "tokens": {"tags": ","}, "messy": ["title"], "codes": {"ticket": "auto"}}
-    assert (split.numeric, split.categorical) == (["x"], ["city"])
+    assert split.roles == {"text": ["note"], "tokens": {"tags": ","}, "messy": ["title"], "codes": {"ticket": "auto"},
+                           "postal_code": ["city"]}
+    assert (split.numeric, split.categorical) == (["x"], [])
     assert set(split.roles) <= set(role_tables.LIBRARY_ROLES)
     pfe = pytest.importorskip("parleml_fe")
     columns = pfe.Columns(numeric=split.numeric, categorical=split.categorical, times=split.dates, **split.roles)
     assert list(columns.text) == ["note"] and dict(columns.tokens) == {"tags": ","}
+    assert list(columns.postal_code) == ["city"]
+    entry["roles"]["domains"] = {"street": ["city"]}                    # a kind only ParleML's engine reads
+    split = compare_fe.load_split(suite, entry, 0, tmp_path, 0)
+    assert "street" not in split.roles and split.categorical == ["city"]
     # A suite without roles: the split as it always was.
     monkeypatch.setattr(compare_fe, "load", lambda entry, fold, cache, repeat=0: _split())
     assert compare_fe.load_split({"name": "tabarena24"}, ENTRY, 0, tmp_path, 0).roles == {}
+
+
+# The business-domain tables (suites/business2.json): a synthetic table generated by synthetic_tables.py, a public one
+# (roles5's table of web addresses).
+
+def test_the_synthetic_claims_table_is_the_same_table_from_the_same_seed_and_another_from_another() -> None:
+    import synthetic_tables
+
+    first, again = synthetic_tables.claims(rows=600, seed=3), synthetic_tables.claims(rows=600, seed=3)
+    pd.testing.assert_frame_equal(first, again)
+    assert synthetic_tables.table_sha256(first) == synthetic_tables.table_sha256(again)
+    assert synthetic_tables.table_sha256(synthetic_tables.claims(rows=600, seed=4)) != \
+        synthetic_tables.table_sha256(first)
+    # The wide fields name a row; the label is a rare class.
+    assert first["email"].nunique() > 0.95 * len(first) and first["phone"].nunique() > 0.95 * len(first)
+    assert 0.02 < first["referred"].mean() < 0.15
+
+
+def test_a_synthetic_entry_is_generated_checked_against_its_digest_and_read_with_its_roles(tmp_path: Path) -> None:
+    import role_tables
+    import synthetic_tables
+
+    entry = {"name": "claims_small", "rows": 600, "source": "synthetic", "generator": "claims", "seed": 3,
+             "sha256": synthetic_tables.table_sha256(synthetic_tables.claims(rows=600, seed=3)),
+             "origin": "synthetic", "licence": "MIT", "target": "referred", "task": "binary", "metric": "auc",
+             "roles": {"domains": {"email": ["email"], "zip": ["policy_zip", "claim_zip"], "useragent": ["user_agent"]},
+                       "times": {"claim_date": "%Y-%m-%d"}},
+             "split": {"folds": 3, "seed": 0}}
+    suite = {"name": "toys", "loader": "roles", "datasets": [entry]}
+    assert role_tables.files(entry, tmp_path) == {} and not list(tmp_path.iterdir())      # nothing downloaded
+    split = compare_fe.load_split(suite, entry, 0, tmp_path, 0)
+    assert split.roles == {"email": ["email"], "postal_code": ["policy_zip", "claim_zip"], "user_agent": ["user_agent"]}
+    assert split.dates == ["claim_date"] and "email" not in split.categorical
+    assert run.identity(entry) == ("synthetic", entry["sha256"])
+    fold = run.load_fold(suite, entry, 0, tmp_path, 0)
+    assert fold.settings["data.zip_domain"] == ["policy_zip", "claim_zip"]
+    with pytest.raises(SystemExit, match="not the one the suite pins"):
+        role_tables.load({**entry, "sha256": "0" * 64}, 0, tmp_path)
+    with pytest.raises(SystemExit, match="no generator"):
+        role_tables.load({**entry, "generator": "nothing"}, 0, tmp_path)
+
+
+def test_a_domain_the_installed_release_has_no_role_for_reaches_it_as_a_category_and_the_record_says_so(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A parleml-fe release older than the domain roles (0.9.1's ``Columns``) runs every table: a declared domain it
+    has no role for is a plain category, as it was before the roles, and the fit's record names it."""
+    import role_tables
+    import synthetic_tables
+
+    entry = {"name": "claims_small", "rows": 600, "source": "synthetic", "generator": "claims", "seed": 3,
+             "sha256": synthetic_tables.table_sha256(synthetic_tables.claims(rows=600, seed=3)),
+             "target": "referred", "task": "binary", "metric": "auc",
+             "roles": {"domains": {"email": ["email"], "zip": ["policy_zip", "claim_zip"]}},
+             "split": {"folds": 3, "seed": 0}}
+    loaded = role_tables.load(entry, 0, tmp_path)
+    released = frozenset({"numeric", "categorical", "times", "text", "tokens", "weighted_tokens", "codes", "messy",
+                          "entity", "base_time", "drop"})                             # parleml-fe 0.9.1's Columns
+    split = role_tables.library_split(loaded, takes=released)
+    assert split.roles == {} and {"email", "policy_zip", "claim_zip"} <= set(split.categorical)
+    assert split.as_categories == {"email": ["email"], "zip": ["policy_zip", "claim_zip"]}
+    # Only the missing role falls back; the one the release has is declared.
+    split = role_tables.library_split(loaded, takes=released | {"email"})
+    assert split.roles == {"email": ["email"]} and split.as_categories == {"zip": ["policy_zip", "claim_zip"]}
+    assert "email" not in split.categorical
+    # With the library in the path, its own Columns decides.
+    pfe = pytest.importorskip("parleml_fe")
+    assert role_tables.installed_roles() == frozenset(f.name for f in __import__("dataclasses").fields(pfe.Columns))
+    # The record of a parleml-fe fit names the domains that reached it as categories.
+    monkeypatch.setattr(compare_fe, "fit_and_predict", lambda *a, **k: (np.full(len(split.test), 0.5), {}))
+    seen: dict = {}
+
+    def record_fit(record: dict, log: Path, fit: Callable) -> dict:
+        seen.update(record)
+        return record
+
+    monkeypatch.setattr(compare_fe, "record_fit", record_fit)
+    compare_fe.fit_one("parleml-fe", "lightgbm", split, {"fold": 0}, work=tmp_path, args=argparse.Namespace(
+        repeat=0, seed=0, cpus=1, time_limit=60, keep_models=False))
+    assert seen["domains_as_categories"] == {"zip": ["policy_zip", "claim_zip"]}
+
+
+def test_the_business_suite_says_its_synthetic_table_is_synthetic_and_pins_every_table() -> None:
+    """What is published must be publishable: the synthetic table is said to be synthetic, generated by the published
+    code, and pinned by the digest of the table that code generates; the public table names its licence and its file's
+    digest; every domain a table declares is one parleml-fe reads."""
+    import json
+
+    import role_tables
+    import synthetic_tables
+
+    suite = json.loads((recording.HERE / "suites" / "business2.json").read_text(encoding="utf-8"))
+    assert role_tables.declares_roles(suite) and len(suite["datasets"]) == 2
+    assert "SYNTHETIC" in suite["description"] and "nothing of accuracy on real data" in suite["description"]
+    for entry in suite["datasets"]:
+        assert entry["origin"] and entry["licence"] and entry["roles"].get("domains"), entry["name"]
+        # The street address is a domain of the ParleML app alone: a plain category for the library.
+        assert set(entry["roles"]["domains"]) <= {*role_tables.LIBRARY_DOMAINS, "address"}, entry["name"]
+        assert entry["task"] == "binary" and entry["rows"] <= 30_000, entry["name"]
+        if entry["source"] == "synthetic":
+            assert entry["origin"].startswith("Synthetic") and entry["generator"] in synthetic_tables.GENERATORS
+            table = synthetic_tables.generate(entry)                # the digest it pins is the generated table's
+            assert len(table) == entry["rows"] and 0.05 <= table[entry["target"]].mean() <= 0.10
+        else:
+            assert entry["source"] == "url" and all(len(f["sha256"]) == 64 for f in entry["files"]), entry["name"]
+            assert "read 20" in entry["licence"], entry["name"]
+    # Not part of the set of suites whose results are published.
+    assert "business2.json" not in {g["suite"] for g in json.loads(
+        (recording.HERE / "suites" / "all36.json").read_text(encoding="utf-8"))["groups"]}
+
+
+def test_every_domain_the_harness_hands_parleml_fe_is_a_role_of_the_library() -> None:
+    import role_tables
+
+    domains = pytest.importorskip("parleml_fe.domains")
+    assert set(role_tables.LIBRARY_DOMAINS.values()) == set(domains.DOMAIN_ROLES)
+
+
+# The tables with a place (suites/coords5.json), and a mirror table read inside a suite with roles.
+
+def test_a_mirror_table_of_a_suite_with_roles_is_read_as_a_suite_without_roles_reads_it(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``"source": "tabarena"``: the plain loader's frame, rows and positions, so the fit is ``tabarena24``'s of the
+    same table; nothing declared, no settings."""
+    import role_tables
+    import tabarena
+
+    split = _split()
+    monkeypatch.setattr(role_tables, "files", lambda entry, cache: {})
+    monkeypatch.setattr(tabarena, "load", lambda entry, fold, cache, repeat=0: split)
+    entry = {**ENTRY, "source": "tabarena"}
+    suite = {"name": "places", "loader": "roles", "datasets": [entry]}
+    fold = run.load_fold(suite, entry, 0, tmp_path, 0)
+    assert fold.parleml.frame is split.frame and fold.autogluon.frame is split.frame
+    assert list(fold.parleml.train_idx) == list(split.train_idx)
+    assert list(fold.parleml.test_idx) == list(split.test_idx)
+    assert (fold.parleml.numeric, fold.parleml.categorical, fold.parleml.dates) == (["x"], [], [])
+    assert fold.settings == {} and fold.roles == {}
+    assert run.identity(entry) == run.identity(ENTRY)
+    library = compare_fe.load_split(suite, entry, 0, tmp_path, 0)
+    assert library.frame is split.frame and library.roles == {}
+
+
+def test_the_suite_of_tables_with_a_place_is_publishable_and_shares_its_tables_with_tabarena24() -> None:
+    """Every table of ``coords5`` names its source, its licence, its pinned files and its coordinate columns, and
+    declares no role; a table that is also in ``tabarena24`` pins the same files, read the same way."""
+    import json
+
+    import role_tables
+    import tabarena
+
+    suites = recording.HERE / "suites"
+    suite = json.loads((suites / "coords5.json").read_text(encoding="utf-8"))
+    published = {e["name"]: e for e in json.loads((suites / "tabarena24.json").read_text(encoding="utf-8"))["datasets"]}
+    assert role_tables.declares_roles(suite) and suite["selection_rule"] and len(suite["datasets"]) == 5
+    assert [e["rows"] for e in suite["datasets"]] == sorted(e["rows"] for e in suite["datasets"])
+    shared = 0
+    for entry in suite["datasets"]:
+        assert entry["origin"] and entry["licence"] and not entry.get("roles"), entry["name"]
+        assert entry["coordinates"] and all(len(pair) == 2 for pair in entry["coordinates"]), entry["name"]
+        if entry["source"] == "url":
+            assert all(len(f["sha256"]) == 64 for f in entry["files"]), entry["name"]
+            assert entry["task"] == "regression" and entry["split"] == {"folds": 3, "seed": 0}, entry["name"]
+            continue
+        assert entry["source"] == "tabarena", entry["name"]
+        assert sorted(entry["sha256"]) == sorted(tabarena.HF_FILES) and len(entry["revision"]) == 40, entry["name"]
+        twin = published.get(entry["name"])
+        if twin:
+            shared += 1
+            assert run.identity(entry) == run.identity(twin), entry["name"]
+            assert (entry["path"], entry["sha256"], entry["rows"]) == (twin["path"], twin["sha256"], twin["rows"])
+    assert shared == 3
 
 
 # The comparison of parleml-fe with TabPrep (compare_fe.py, fe_report.py).
@@ -1115,7 +1366,7 @@ def _mixed_split(n: int = 60) -> Split:
     return Split("toy", frame, "y", "binary", "auc", np.arange(half), np.arange(half, n), ["x", "z"], ["city"], [])
 
 
-def test_the_fe_comparison_runs_raw_tabprep_and_parleml_fe_on_every_family_the_neural_net_on_request() -> None:
+def test_the_fe_comparison_runs_raw_tabprep_and_parleml_fe_on_every_family_the_neural_net_included() -> None:
     assert compare_fe.ARMS == ("autogluon", "autogluon-prep", "parleml-fe", "autogluon-prep-lightgbm-raw",
                                "autogluon-prep-lightgbm", "parleml-fe-prep-lightgbm")
     families = compare_fe.FAMILIES
@@ -1125,12 +1376,15 @@ def test_the_fe_comparison_runs_raw_tabprep_and_parleml_fe_on_every_family_the_n
     pfe_families = pytest.importorskip("parleml_fe.families")
     assert set(families) <= {f.name for f in pfe_families.FAMILIES}
     # The Prep LightGBM's settings are a LightGBM's: their three arms run on the LightGBM table alone.
-    expected = {"lightgbm": compare_fe.ARMS, **{f: ("autogluon", "autogluon-prep", "parleml-fe") for f in families[1:]}}
+    # The neural net's TabPrep arm keeps the raw categories beside TabPrep's attributes, as CatBoost's does.
+    expected = {"lightgbm": compare_fe.ARMS, **{f: ("autogluon", "autogluon-prep", "parleml-fe") for f in families[1:]},
+                "tabpfn": ("autogluon", "parleml-fe")}
     assert expected == compare_fe.FAMILY_ARMS
-    assert compare_fe.FE_ARMS == ("parleml-fe", "parleml-fe-prep-lightgbm")
-    # The neural net needs PyTorch, which requirements-fe.txt leaves out: it runs only when named.
+    assert "NN_TORCH" in arms.READS_RAW_CATEGORIES
+    assert compare_fe.FE_ARMS == ("parleml-fe", "parleml-fe-prep-lightgbm", compare_fe.VARIANT_ARM)
+    # Every family runs by default, the neural net included; the reference model only when named.
     args = compare_fe._arguments([])
-    assert args.families == list(families[:-1]) == list(compare_fe.DEFAULT_FAMILIES) and args.folds == [0, 1, 2]
+    assert args.families == list(families) == list(compare_fe.DEFAULT_FAMILIES) and args.folds == [0, 1, 2]
     assert compare_fe._arguments(["--families", "neural_net,linear"]).families == ["linear", "neural_net"]
     assert args.arms == list(compare_fe.ARMS)
     assert compare_fe._arguments(["--arms", "autogluon-prep,autogluon"]).arms == ["autogluon", "autogluon-prep"]
@@ -1389,7 +1643,7 @@ def test_the_fe_arms_fit_parleml_fe_ahead_and_the_stock_model_or_the_prep_lightg
         # parleml-fe fitted ahead on the shared folds, the test rows labelled after the training rows.
         fam, fe_folds, X_test, kwargs = ahead[-1]
         assert fam == family and np.array_equal(fe_folds, folds)
-        assert kwargs == {"seed": 3, "cpus": 2}                 # parleml-fe's defaults, the stock model's family
+        assert kwargs == {"seed": 3, "cpus": 2, "settings": None}   # parleml-fe's defaults, the stock model's family
         assert X_test.index.tolist() == list(range(len(split.train), len(split.train) + len(split.test)))
         assert X_test.reset_index(drop=True).equals(split.test.drop(columns=["y"]))
         # The stock model at AutoGluon's defaults reading it through its own feature generator; the linear model
@@ -1416,7 +1670,7 @@ def test_the_fe_arms_fit_parleml_fe_ahead_and_the_stock_model_or_the_prep_lightg
     assert len(ahead) == fitted_ahead                                    # no parleml-fe for the AutoGluon arms
     fe_models, fe_times, key_ = fitted("parleml-fe-prep-lightgbm", "lightgbm")
     # parleml-fe is told the Prep LightGBM's settings by its family name, the regularized LightGBM.
-    assert ahead[-1][0] == "lightgbm_extra_trees" and ahead[-1][3] == {"seed": 3, "cpus": 2}
+    assert ahead[-1][0] == "lightgbm_extra_trees" and ahead[-1][3] == {"seed": 3, "cpus": 2, "settings": None}
     assert compare_fe.fe_family("parleml-fe-prep-lightgbm", "lightgbm") == "lightgbm_extra_trees"
     assert fe_models == {"GBM": [{**settings, arms.FEATURE_STAGE_KEY: fe_stage.stage("lightgbm_extra_trees", key_)}]}
     assert fe_times["fe_fit_s"] == 2.5
@@ -1466,6 +1720,20 @@ def test_parleml_fes_seconds_are_its_one_fit_and_the_fold_models_mean_transform(
     children[1]._model_specific_feature_generators = None
     with pytest.raises(ValueError, match="fold model S1F2 ran no parleml-fe"):
         fe_stage.fold_times(predictor, "LightGBM_BAG_L1", raw.iloc[:5])
+    # A bag refitted into one model on all training rows (a model's own refit_folds, as TabPFN's) reads the parts
+    # fitted on all of them; a fold model among others never does.
+    refit = children[0]._model_specific_feature_generators
+    refit.fold, refit.all_rows = -1, True
+    children[:] = [children[0]]
+    assert fe_stage.fold_times(predictor, "LightGBM_BAG_L1", raw.iloc[:5])["fe_fit_s"] == 3.0
+    children.append(types.SimpleNamespace(name="S1F2", _model_specific_feature_generators=refit,
+                                          preprocess=lambda X, preprocess_stateful: X))
+    with pytest.raises(ValueError, match="S1F1 read the parts fitted on all training rows"):
+        fe_stage.fold_times(predictor, "LightGBM_BAG_L1", raw.iloc[:5])
+    refit.all_rows = False
+    children[:] = [children[0]]
+    with pytest.raises(ValueError, match="S1F1 read the parts fitted on all training rows"):
+        fe_stage.fold_times(predictor, "LightGBM_BAG_L1", raw.iloc[:5])
 
 
 def _fe_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *options: str) -> tuple[Path, list[str]]:
@@ -1477,7 +1745,7 @@ def _fe_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *options: str) -> t
     def fit_and_predict(arm: str, family: str, split: Split, **kwargs: object) -> tuple[np.ndarray, dict]:
         fits.append(f"{family} {arm}")
         if arm == "autogluon-prep" and family == "xgboost":
-            raise MemoryError("out of memory")
+            raise ValueError("the model could not train")
         extra = {"fe_fit_s": 1.0, "fe_transform_s": 0.5} if arm in compare_fe.FE_ARMS else {}
         return np.linspace(0, 1, len(split.test_idx)), {"fit_s": 2.0, "predict_s": 0.5,
                                                          "columns": {"mean": 4.0, "min": 4, "max": 4}, **extra}
@@ -1498,14 +1766,15 @@ def test_a_comparison_run_records_every_family_and_arm_once_and_resumes(
     assert fits == [f"{family} {arm}" for family in compare_fe.DEFAULT_FAMILIES
                     for arm in compare_fe.FAMILY_ARMS[family]]
     assert "lightgbm autogluon-prep-lightgbm" in fits and "lightgbm parleml-fe-prep-lightgbm" in fits
-    assert "xgboost autogluon-prep-lightgbm-raw" not in fits and len(fits) == 6 + 5 * 3
-    assert not any(f.startswith("neural_net") for f in fits)                       # on request only
+    assert "xgboost autogluon-prep-lightgbm-raw" not in fits and len(fits) == 6 + 6 * 3
+    assert fits[-3:] == ["neural_net autogluon", "neural_net autogluon-prep", "neural_net parleml-fe"]
+    assert not any(f.startswith("tabpfn") for f in fits)                           # the reference when named only
     written = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert [(r["roster"], r["arm"]) for r in written] == [(f.split()[0], f.split()[1]) for f in fits]
     failed = next(r for r in written if r["roster"] == "xgboost" and r["arm"] == "autogluon-prep")
-    assert failed["error"] == "MemoryError" and "score" not in failed
+    assert failed["error"] == "ValueError" and "score" not in failed
     log = tmp_path / ".fits" / "mini-fe" / "toy-fold0-xgboost-autogluon-prep.log"
-    assert "out of memory" in log.read_text(encoding="utf-8")
+    assert "the model could not train" in log.read_text(encoding="utf-8")
     assert all(r["harness"] == HARNESS_VERSION and r["parleml_fe_code"] == "fe1" for r in written)
     assert all(r["revision"] == ENTRY["revision"] and r["table_sha256"] == "t" * 64 for r in written)
     # Written with the first record: the packages requirements-fe.txt reaches.
@@ -1514,6 +1783,62 @@ def test_a_comparison_run_records_every_family_and_arm_once_and_resumes(
     # A relaunch fits nothing again; with --retry-failed, the failed fit alone.
     assert _fe_run(tmp_path, monkeypatch)[1] == []
     assert _fe_run(tmp_path, monkeypatch, "--retry-failed")[1] == ["xgboost autogluon-prep"]
+
+
+def test_a_variant_fits_only_its_arm_into_its_own_file_keyed_by_its_settings(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """parleml-fe with some settings changed, on the stock model only, into results/<suite>-fe-<variant>.jsonl; its
+    records name the variant and its settings, whose digest keys its fits; a setting the installed parleml-fe does not
+    have stops the run before any fit, named."""
+    pytest.importorskip("parleml_fe")
+    variants = tmp_path / "v.json"
+    variants.write_text(json.dumps({"variants": {
+        "fewer": {"interactions.max_crosses": 2}, "more": {"interactions.max_crosses": 3},
+        "unknown": {"interactions.no_such_setting": 1}, "refused": {"interactions.max_crosses": -1}}}),
+        encoding="utf-8")
+    options = ("--families", "lightgbm,xgboost", "--variant-file", str(variants))
+    _, fits = _fe_run(tmp_path, monkeypatch, *options, "--variant", "fewer")
+    assert fits == ["lightgbm parleml-fe-variant", "xgboost parleml-fe-variant"]
+    out = tmp_path / "results" / "mini-fe-fewer.jsonl"
+    written = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert {r["variant"] for r in written} == {"fewer"} and not (tmp_path / "results" / "mini-fe.jsonl").exists()
+    assert written[0]["fe_settings"] == {"interactions.max_crosses": 2}
+    assert _fe_run(tmp_path, monkeypatch, *options, "--variant", "fewer")[1] == []         # resumed
+    # Other settings are other fits, even written to the same file.
+    other = {**written[0], "fe_settings_sha256": compare_fe.read_variant(variants, "more")["fe_settings_sha256"]}
+    assert recording.key(other) != recording.key(written[0])
+    assert recording.key({**written[0], "arm": "parleml-fe"}) != recording.key(written[0])
+    with pytest.raises(SystemExit, match=r"has no setting interactions\.no_such_setting"):
+        _fe_run(tmp_path, monkeypatch, *options, "--variant", "unknown")
+    with pytest.raises(SystemExit, match="parleml-fe refuses the variant's settings"):
+        _fe_run(tmp_path, monkeypatch, *options, "--variant", "refused")
+    with pytest.raises(SystemExit, match="has no variant 'none'; its variants: fewer, more"):
+        _fe_run(tmp_path, monkeypatch, *options, "--variant", "none")
+    with pytest.raises(SystemExit):
+        compare_fe._arguments(["--variant", "fewer"])                    # without its file
+    assert compare_fe.VARIANT_ARM not in compare_fe.ARMS and compare_fe.VARIANT_ARM not in compare_fe.arms_of("tabpfn")
+
+
+def test_the_report_gives_each_variant_against_the_defaults_and_the_raw_columns() -> None:
+    variant = {"variant": "fewer", "fe_settings": {"interactions.max_crosses": 2},
+               "fe_settings_sha256": "abc"}
+    # On a the variant's error is 0.5 (parleml-fe's 1, the raw columns' 2); on b 1, as parleml-fe's.
+    mine = [{**_fe_record("parleml-fe", "a", 0.5), "arm": compare_fe.VARIANT_ARM, **variant},
+            {**_fe_record("parleml-fe", "b", 1.0), "arm": compare_fe.VARIANT_ARM, **variant}]
+    records = fe_report.comparison_records([*_two_datasets(), *mine])
+    text = fe_report.variants_markdown([r for r in records if r["arm"] != compare_fe.VARIANT_ARM], records)
+    assert text.startswith("### Settings fewer against the defaults: LightGBM\n\nparleml-fe with "
+                           "`interactions.max_crosses = 2`; every other setting at its default.")
+    assert "**fewer against parleml-fe at its defaults:** 1 win, 1 tie, 0 losses over 2 datasets; lift over all " \
+        "datasets +29.29%" in text
+    assert "**fewer against the raw columns:** 1 win, 1 tie, 0 losses over 2 datasets; lift over all datasets " \
+        "+50.00%" in text
+    assert "different builds" not in text
+    assert fe_report.variants_markdown(_two_datasets(), _two_datasets()) == ""
+    # A variant fitted with another build of parleml-fe than the defaults it is set against: the table says so.
+    other = fe_report.comparison_records([*_two_datasets(), *({**r, "parleml_fe_code": "fe2"} for r in mine)])
+    text = fe_report.variants_markdown([r for r in other if r["arm"] != compare_fe.VARIANT_ARM], other)
+    assert "The two ran on different builds of parleml-fe (code fe2 against fe1 at the defaults)" in text
 
 
 def test_a_relaunch_with_other_settings_or_versions_is_refused_before_any_fit(
@@ -1556,11 +1881,31 @@ def test_a_wrong_argument_writes_nothing_and_a_second_run_on_the_same_file_stops
         pass
     with recording.exclusive(out):                      # released when the first run ends
         pass
+    # The parts of one driver's run write the same file at once; two runs of one part still stop each other.
+    with (recording.exclusive(out, "lightgbm-a"), recording.exclusive(out, "lightgbm-b"),
+          pytest.raises(SystemExit, match=r"another run is writing out\.jsonl"),
+          recording.exclusive(out, "lightgbm-a")):
+        pass
+    # A part and a run of the whole file keep each other out, whichever came first.
+    monkeypatch.setattr(recording, "PART_WAIT_S", 0)
+    with (recording.exclusive(out, "lightgbm-a"), pytest.raises(SystemExit, match="another run is writing"),
+          recording.exclusive(out)):
+        pass
+    with (recording.exclusive(out), pytest.raises(SystemExit, match="another run is writing"),
+          recording.exclusive(out, "lightgbm-a")):
+        pass
+    with recording.exclusive(out), recording.exclusive(out.with_name("other.jsonl"), "lightgbm-a"):
+        pass                                            # another file's parts are no concern of this file's run
+    # A part removes nothing of the fit folder (the other parts train there); a run of the whole file clears it.
+    left = recording.FITS / out.stem / "a-fit-of-another-part"
+    left.mkdir(parents=True)
+    assert recording.work_folder(out, "lightgbm-a") == left.parent and left.exists()
+    assert recording.work_folder(out) == left.parent and not left.exists()
 
 
 def test_the_autogluon_arms_of_the_comparison_run_alone_where_no_parleml_is_installed(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(arms, "_installed", {"autogluon.tabular": AUTOGLUON_VERSION}.get)
+    monkeypatch.setattr(arms, "installed", {"autogluon.tabular": AUTOGLUON_VERSION}.get)
     require(["autogluon", "autogluon-prep"])                                         # no parleml-fe asked for
     _, fits = _fe_run(tmp_path, monkeypatch, "--arms", "autogluon,autogluon-prep")
     assert fits == [f"{family} {arm}" for family in compare_fe.DEFAULT_FAMILIES
@@ -1606,6 +1951,54 @@ def _two_datasets(roster: str = "lightgbm") -> list[dict]:
     return [_fe_record("autogluon", "a", 2.0, roster), _fe_record("autogluon-prep", "a", 1.5, roster),
             _fe_record("parleml-fe", "a", 1.0, roster, fit_s=20.0), _fe_record("autogluon", "b", 1.0, roster),
             _fe_record("autogluon-prep", "b", None, roster), _fe_record("parleml-fe", "b", 1.0, roster, fit_s=20.0)]
+
+
+def test_every_published_table_states_its_licence_with_the_date_read_and_non_commercial_ones_say_so() -> None:
+    """A reader checks reuse from the suite file: each table of the published suites names its licence and when it
+    was read; a table for non-commercial use only carries ``"use": "non-commercial"``, which takes it out of the
+    headlines given for any use."""
+    import suite_sets
+
+    for name in ("tabarena24", "roles5", "text5", "coords5", "business2"):
+        suite = json.loads((recording.HERE / "suites" / f"{name}.json").read_text(encoding="utf-8"))
+        for entry in suite["datasets"]:
+            assert entry.get("source") == "synthetic" or re.search(r"read 20\d\d-\d\d-\d\d", entry["licence"]), \
+                (name, entry["name"])
+            assert entry.get("use") in (None, reporting.NON_COMMERCIAL), (name, entry["name"])
+            assert ("use" in entry) == ("BY-NC" in entry["licence"]), (name, entry["name"])
+    every = suite_sets.read_suite(recording.HERE / "suites" / "all36.json")["datasets"]
+    assert sorted(e["name"] for e in every if e.get("use")) == [
+        "data_scientist_salary", "imdb_genre_prediction", "miami_housing", "product_sentiment_machine_hack"]
+
+
+def test_every_headline_is_given_again_without_the_tables_for_non_commercial_use() -> None:
+    """A table whose licence allows non-commercial use only (``"use"`` of its entry, carried by its records) counts in
+    every number, and each headline and row over all tables is given again without it."""
+    records = [{**r, "use": "non-commercial"} if r["dataset"] == "b" else r for r in _two_datasets()]
+    assert reporting.restricted(records) == ["b"] and reporting.restricted(_two_datasets()) == []
+    text = fe_report.comparison_markdown(records)
+    assert ("**parleml-fe against TabPrep FE, same LightGBM:** 2 wins, 0 ties, 0 losses over 2 datasets; lift over "
+            "all datasets +33.33% over 1 of 2 datasets.") in text
+    assert ("Without the 1 table whose licence allows non-commercial use only (b):\n\n**parleml-fe against TabPrep "
+            "FE, same LightGBM:** 1 win, 0 ties, 0 losses over 1 dataset; lift over all datasets +33.33%") in text
+    assert "non-commercial" not in fe_report.comparison_markdown(_two_datasets())
+    grouped = fe_report.grouped_markdown(records, [{"title": "All", "datasets": ["a", "b"]}])
+    assert "| All tables for any use, each once | 1 of 1 |" in grouped and "For any use: without" in grouped
+    # The comparison of the products (run.py's records): the same, in its notes and its rows over all tables.
+    y = np.linspace(0, 1, 50)
+    limited = {"dataset": "toy2", "failed_attempts": 0, "use": "non-commercial"}
+    products = [{**_record("autogluon", 0, y, y + 0.3), "failed_attempts": 0},
+                {**_record("parleml", 0, y, y + 0.1), "failed_attempts": 0},
+                {**_record("autogluon", 0, y, y + 0.1), **limited}, {**_record("parleml", 0, y, y + 0.3), **limited}]
+    text = render(products, [{"title": "All", "datasets": ["toy", "toy2"]}])
+    assert ("**ParleML vs AutoGluon, without the tables whose licence allows non-commercial use only (toy2):** "
+            "1 dataset: 1 win, 0 ties, 0 losses") in text
+    assert "| All tables for any use, each once | 1 of 1 | 1 dataset: 1 win" in text
+    # The use is the suite entry's, on every record of its table.
+    assert run.header({**ENTRY, "use": "non-commercial"}, 0, "lightgbm", "parleml", argparse.Namespace(
+        repeat=0, seed=0, cpus=1, time_limit=60), ENV)["use"] == "non-commercial"
+    assert "use" not in run.header(ENTRY, 0, "lightgbm", "parleml", argparse.Namespace(
+        repeat=0, seed=0, cpus=1, time_limit=60), ENV)
 
 
 def test_the_table_has_raw_tabprep_and_parleml_fe_rows_with_both_lifts_and_the_headline() -> None:
@@ -1669,7 +2062,7 @@ def test_the_lightgbm_table_shows_parleml_fe_against_tabprep_on_the_stock_and_th
     # loss), geometric mean 1.265; over the same settings on the raw columns: 0.5 and 1, as the stock parleml-fe's.
     assert ("**parleml-fe against TabPrep FE, same LightGBM:** 2 wins, 0 ties, 0 losses over 2 datasets; lift over all "
             "datasets +33.33% over 1 of 2 datasets.\n\n**parleml-fe with Prep LightGBM settings against AutoGluon "
-            "Prep LightGBM as shipped:** 1 wins, 0 ties, 1 losses over 2 datasets; lift over all datasets -26.49% "
+            "Prep LightGBM as shipped:** 1 win, 0 ties, 1 loss over 2 datasets; lift over all datasets -26.49% "
             "[-100.00, +20.00].") in text
     # a: errors 2 / 1.5 / 1 / 2 / 1.25 / 1 rank 5.5 / 4 / 1.5 / 5.5 / 3 / 1.5; b: 1 / failed / 1 / 1 / 0.5 / 1 rank
     # 3.5 / 6 / 3.5 / 3.5 / 1 / 3.5: parleml-fe with the Prep LightGBM's settings has a mean rank of 2.5.
@@ -1756,10 +2149,10 @@ def test_a_comparison_run_reports_prints_writes_csv_and_fills_the_documents(
     doc.write_text(f"# Compared\n\n{fe_report.BEGIN}\n{fe_report.END}\n", encoding="utf-8")
     assert fe_report.main([str(out), "--csv", str(table), "--fill", str(doc)]) == 0
     printed, filled = capsys.readouterr().out, doc.read_text(encoding="utf-8")
-    assert filled.count("**parleml-fe against TabPrep FE, same ") == 6 and filled.endswith(f"{fe_report.END}\n")
+    assert filled.count("**parleml-fe against TabPrep FE, same ") == 7 and filled.endswith(f"{fe_report.END}\n")
     assert filled.count("**parleml-fe with Prep LightGBM settings against AutoGluon Prep LightGBM as shipped:**") == 1
-    assert "Failed fits: toy fold 0 xgboost TabPrep FE (MemoryError)." in printed and "Failed fits" not in filled
-    assert table.read_text(encoding="utf-8").count("\n") == 1 + 6 + 5 * 3
+    assert "Failed fits: toy fold 0 xgboost TabPrep FE (ValueError)." in printed and "Failed fits" not in filled
+    assert table.read_text(encoding="utf-8").count("\n") == 1 + 6 + 6 * 3
 
 
 def test_each_report_refuses_the_other_comparisons_results_and_mixed_environments() -> None:
@@ -1801,8 +2194,8 @@ def test_the_autogluon_arms_fitted_without_parleml_combine_with_a_parleml_fe_arm
     with pytest.raises(SystemExit, match=r"differ in scikit-learn, which the models of every arm train with: fit "
                                          r"every arm with the same autogluon\.tabular, lightgbm"):
         fe_report.comparison_records(newer)
-    # PyTorch only where the neural net is among the records: requirements-fe.txt installs it for that family alone.
-    without = [{**r, "versions": {**r["versions"], "torch": None}} if r["arm"] == "parleml-fe" else r for r in records]
+    # PyTorch among the neural net's records alone, the one family that trains with it.
+    without =[{**r, "versions": {**r["versions"], "torch": None}} if r["arm"] == "parleml-fe" else r for r in records]
     assert len(fe_report.comparison_records(without)) == len(without)
     neural = [{**r, "roster": "neural_net"} for r in without]
     with pytest.raises(SystemExit, match=r"differ in torch, which the models of every arm train with: fit every arm "
@@ -1985,6 +2378,391 @@ def test_the_report_has_a_table_for_every_family_the_forests_the_linear_model_an
     assert next(x for x in lines if x["family"] == "linear" and x["arm"] == "parleml-fe")["mean_rank"] == "1.25"
 
 
+def _results_file(path: Path, records: list[dict]) -> Path:
+    path.write_text("".join(json.dumps({k: v for k, v in r.items() if k != "failed_attempts"}) + "\n"
+                            for r in records), encoding="utf-8")
+    return path
+
+
+def test_a_family_of_a_newer_file_reports_with_an_older_file_without_it(tmp_path: Path) -> None:
+    """The neural net fitted later, with PyTorch, into a file of its own, and the other families' older file from an
+    environment without PyTorch: one report, each family its own table and CSV lines, PyTorch said once."""
+    older = [{**r, "versions": {**r["versions"], "torch": None}} for r in _two_datasets("lightgbm")]
+    newer = [{**r, "versions": {**r["versions"], "torch": "2.10.0"}} for r in _two_datasets("neural_net")]
+    found = fe_report.comparison_records(read([_results_file(tmp_path / "older.jsonl", older),
+                                               _results_file(tmp_path / "newer.jsonl", newer)]))
+    text = fe_report.comparison_markdown(found)
+    assert text.index("### LightGBM") < text.index("### Neural net")
+    assert "**parleml-fe against TabPrep FE, same neural net:** 2 wins, 0 ties, 0 losses" in text
+    raw_run = next(line for line in text.splitlines() if line.startswith("- Raw columns:"))
+    assert "torch" not in raw_run and text.endswith("\n- Neural net: torch 2.10.0")
+    lines = list(csv.DictReader(io.StringIO(fe_report.comparison_csv(found))))
+    assert [x["family"] for x in lines] == ["lightgbm"] * 6 + ["neural_net"] * 3
+    assert {x["family"] for x in csv.DictReader(io.StringIO(fe_report.datasets_csv(found)))} == {"lightgbm",
+                                                                                                 "neural_net"}
+    grouped = fe_report.grouped_markdown(found, [{"title": "All", "datasets": ["a", "b"]}])
+    assert grouped.index("### LightGBM") < grouped.index("### Neural net")
+    # One environment: PyTorch stays in each arm's line, as before.
+    same = fe_report.comparison_markdown([{**r, "versions": {**r["versions"], "torch": "2.10.0"}} for r in older])
+    assert "torch 2.10.0" in next(line for line in same.splitlines() if line.startswith("- Raw columns:"))
+    # Among the neural net's records PyTorch must match.
+    other = [*older, *newer[:-1], {**newer[-1], "versions": {**newer[-1]["versions"], "torch": "2.11.0"}}]
+    with pytest.raises(SystemExit, match="differ in torch"):
+        fe_report.comparison_records(other)
+
+
+def test_the_tabpfn_reference_is_autogluons_own_model_at_its_defaults_on_the_raw_columns_when_named(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """TabPFN-3 through AutoGluon's own model of it, the newest TabPFN AutoGluon 1.6.3 ships: a reference with the raw
+    columns alone, never among the default families, trained with AutoGluon's own GPU setting. Nothing is fitted."""
+    from autogluon.tabular.registry import ag_model_registry
+
+    (name, ref), = compare_fe.REFERENCE_MODELS.items()
+    assert (name, ref.key, ref.title, ref.extra, ref.package) == ("tabpfn", "TABPFN-3", "TabPFN-3", "tabpfn", "tabpfn")
+    assert ag_model_registry.key_to_cls("TABPFN-3").ag_name == "TabPFN-3"
+    assert "tabpfn" not in compare_fe.DEFAULT_FAMILIES and "tabpfn" not in compare_fe.FAMILIES
+    assert "tabpfn" not in ROSTERS                      # no roster of the comparison with ParleML
+    assert compare_fe._arguments(["--families", "tabpfn,lightgbm"]).families == ["lightgbm", "tabpfn"]
+    split = _mixed_split()
+    assert compare_fe.arm_models("autogluon", "tabpfn", split, seed=3) == {"TABPFN-3": [{}]}
+    for arm in ("autogluon-prep", "autogluon-prep-lightgbm", "parleml-fe-prep-lightgbm"):
+        with pytest.raises(ValueError, match=f"no arm '{arm}' on tabpfn; its arms are autogluon, parleml-fe$"):
+            compare_fe.arm_models(arm, "tabpfn", split, seed=0, ahead="k")
+    seen: list = []
+    _fake_autogluon(monkeypatch, seen)
+    compare_fe.fit_and_predict("autogluon", "tabpfn", split, path=tmp_path, seed=3, cpus=2, time_limit=60)
+    models, frame, kwargs = seen[-1]
+    assert models == {"TABPFN-3": [{}]} and frame.equals(split.train)
+    assert np.array_equal(kwargs.pop("folds"), bag_folds(split.train["y"], "binary", 3))
+    assert kwargs == {"path": str(tmp_path), "seed": 3, "cpus": 2, "time_limit": 60, "gpus": "auto"}
+    # AutoGluon's own GPU setting reaches its fit; every other fit trains with no GPU.
+    assert arms.autogluon_settings(seed=0, cpus=1, time_limit=60, gpus="auto")[1]["num_gpus"] == "auto"
+    assert arms.autogluon_settings(seed=0, cpus=1, time_limit=60)[1]["num_gpus"] == 0
+    # The limits AutoGluon's model declares, read from it.
+    assert compare_fe.model_limits("TABPFN-3") == {"max_rows": 500_000, "max_features": None, "max_classes": 160}
+
+
+def test_a_table_beyond_the_references_limits_is_recorded_as_skipped_with_the_reason_and_not_fitted(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    limits: dict = {"max_rows": 10, "max_features": None, "max_classes": 160}
+    monkeypatch.setattr(compare_fe, "model_limits", lambda key: limits)
+    split = _mixed_split()                              # 40 training rows, 3 columns beside the target, 2 classes
+    assert compare_fe.beyond_limits("tabpfn", split) == "40 training rows, over the 10 TabPFN-3 takes (ag.max_rows)"
+    limits.update(max_rows=40, max_features=2, max_classes=1)
+    assert compare_fe.beyond_limits("tabpfn", split) == ("3 columns, over the 2 TabPFN-3 takes (ag.max_features); "
+                                                         "2 classes, over the 1 TabPFN-3 takes (ag.max_classes)")
+    limits.update(max_features=None)
+    assert compare_fe.beyond_limits("tabpfn", _split()) is None     # a regression target has no classes to count
+    # In a run: the record says why, nothing is fitted, and a relaunch does not try again.
+    limits.update(max_rows=5)
+    monkeypatch.setattr(compare_fe, "require_references", lambda families: None)
+    monkeypatch.setattr(compare_fe, "installed", {"tabpfn": "8.1.0"}.get)
+    out, fits = _fe_run(tmp_path, monkeypatch, "--families", "tabpfn,linear")
+    assert fits == ["linear autogluon", "linear autogluon-prep", "linear parleml-fe"]
+    written = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    both = [r for r in written if r["roster"] == "tabpfn"]
+    assert [r["arm"] for r in both] == ["autogluon", "parleml-fe"]              # both arms skipped, neither fitted
+    for skipped in both:
+        assert skipped["rows_train"] == 10
+        assert skipped["skipped"] == "10 training rows, over the 5 TabPFN-3 takes (ag.max_rows)"
+        assert "score" not in skipped and "error" not in skipped and skipped["model_versions"] == {"tabpfn": "8.1.0"}
+    skipped = both[0]
+    assert _fe_run(tmp_path, monkeypatch, "--families", "tabpfn,linear", "--retry-failed")[1] == []
+    assert "skipped: 10 training rows" in recording.progress("toy", 0, "tabpfn", "autogluon", "rmse", skipped,
+                                                             tmp_path / "x.log")
+
+
+def test_the_tabpfn_reference_needs_its_extra_pytorch_and_a_gpu_before_any_fit(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    installed = {"tabpfn": "8.1.0", "torch": "2.10.0"}
+    monkeypatch.setattr(compare_fe, "installed", installed.get)
+    monkeypatch.setattr(compare_fe, "_gpus", lambda: 1)
+    compare_fe.require_references(["lightgbm", "tabpfn"])
+    monkeypatch.setattr(compare_fe, "_gpus", lambda: 0)
+    compare_fe.require_references(list(compare_fe.DEFAULT_FAMILIES))     # no reference named: nothing to check
+    with pytest.raises(SystemExit, match=r"AutoGluon's TabPFN-3 needs a GPU \(1 at least\), and PyTorch sees 0: run "
+                                         "--families tabpfn on a machine with one"):
+        compare_fe.require_references(["tabpfn"])
+    del installed["tabpfn"]
+    with pytest.raises(SystemExit, match=r"TabPFN-3 needs tabpfn and PyTorch, which AutoGluon's tabpfn extra installs: "
+                                         r'pip install "autogluon\.tabular\[tabpfn\]==1\.6\.3"'):
+        compare_fe.require_references(["tabpfn"])
+    # A run that names it stops before anything is written.
+    monkeypatch.setattr(compare_fe, "require", lambda *args: None)
+    monkeypatch.setattr(compare_fe, "fit_and_predict", lambda *a, **k: pytest.fail("fitted"))
+    suite = tmp_path / "mini.json"
+    suite.write_text(json.dumps({"name": "mini", "datasets": [ENTRY]}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="TabPFN-3 needs tabpfn"):
+        compare_fe.main(["--suite", str(suite), "--families", "tabpfn", "--out", str(tmp_path / "out.jsonl")])
+    assert not (tmp_path / "out.jsonl").exists()
+
+
+def _reference_record(dataset: str, rmse: float | None, **extra: object) -> dict:
+    """A record of the TabPFN reference, fitted on its own machine with its own PyTorch."""
+    return {**_fe_record("autogluon", dataset, rmse, roster="tabpfn"),
+            "machine": {"processor": "gpu-host", "ram_gb": 64, "image": None},
+            "versions": {**ENV["versions"], "torch": "2.10.0+cu126"}, "model_versions": {"tabpfn": "8.1.0"}, **extra}
+
+
+def test_the_tabpfn_reference_is_a_section_and_a_csv_line_of_its_own_with_no_rank_and_no_lift() -> None:
+    measured = {"score", "test_pred", "test_y", "fit_s", "predict_s", "columns"}
+    skipped = ({k: v for k, v in _reference_record("c", 1.0).items() if k not in measured}
+               | {"skipped": "120 training rows, over the 100 TabPFN-3 takes (ag.max_rows)"})
+    references = [_reference_record("a", 0.8, fit_s=4.0), _reference_record("b", 1.25, fit_s=6.0), skipped]
+    found = fe_report.comparison_records([*_two_datasets(), *references])   # its machine and PyTorch checked apart
+    text = fe_report.comparison_markdown(found)
+    families, rest = text.split("### TabPFN-3 on raw columns (a reference)")
+    reference, notes = rest.split(fe_report.NOTE)
+    # The families' tables as without it.
+    assert "TabPFN" not in families and families + fe_report.NOTE in fe_report.comparison_markdown(_two_datasets())
+    assert "gpu-host" not in notes and "tabpfn" not in notes
+    assert "not a family of the comparison" in reference and "no rank and no lift" in reference
+    assert ("2 datasets, 2 dataset-splits. Skipped, beyond the limits of AutoGluon's model: c (120 training rows, "
+            "over the 100 TabPFN-3 takes (ag.max_rows)).") in reference
+    assert "| Model | Datasets | Skipped | Columns | Fit + predict (s) | Predict (s) |" in reference
+    assert "| TabPFN-3 on raw columns | 2 | 1 | 4 | 6.0 | 1.00 |" in reference      # medians of 4 + 1 and 6 + 1
+    for cells in ("| a | regression | rmse | 0.8000 |", "| b | regression | rmse | 1.2500 |",
+                  "| c | regression | rmse | skipped |"):
+        assert cells in reference
+    assert "Lift over" not in reference and "W / T / L" not in reference and " over raw columns" not in reference
+    assert "parleml-fe in front of" not in reference and "Neither TabPrep nor parleml-fe runs with it" in reference
+    assert fe_report.foundation_tables(found) == []
+    made = next(line for line in reference.splitlines() if line.startswith("- TabPFN-3 on raw columns:"))
+    assert "gpu-host, 64 GB" in made and "tabpfn 8.1.0" in made and "torch 2.10.0+cu126" in made
+    # One CSV line of its own after the families', with no rank and no lift.
+    lines = list(csv.DictReader(io.StringIO(fe_report.comparison_csv(found))))
+    assert [x["family"] for x in lines] == ["lightgbm"] * 6 + ["tabpfn"]
+    assert {k: v for k, v in lines[-1].items() if v} == {
+        "family": "tabpfn", "arm": "autogluon", "status": "reference", "datasets": "2", "median_columns": "4.0",
+        "median_fit_predict_s": "6.0", "median_predict_s": "1.0", "fits": "2"}
+    assert "tabpfn" not in fe_report.datasets_csv(found) + fe_report.splits_csv(found)
+    assert "TabPFN" not in fe_report.grouped_markdown(found, [{"title": "All", "datasets": ["a", "b", "c"]}])
+    # Its records alone report too; two runs of it in one report are refused.
+    assert fe_report.comparison_markdown(fe_report.comparison_records(references)).startswith(
+        "### TabPFN-3 on raw columns (a reference)")
+    with pytest.raises(SystemExit, match="the records differ in machine"):
+        fe_report.comparison_records([*references, _reference_record("c", 1.0, machine=ENV["machine"])])
+
+
+def test_the_tabpfn_parleml_fe_arm_is_the_model_reading_parleml_fe_fitted_for_a_foundation_model(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """TabPFN-3's second arm: AutoGluon's model at its defaults reading parleml-fe fitted ahead for the foundation
+    family, at parleml-fe's defaults, on the shared bag folds, with AutoGluon's own GPU setting. Nothing is fitted."""
+    fe_stage = pytest.importorskip("fe_stage")
+    assert compare_fe.FAMILY_ARMS["tabpfn"] == ("autogluon", "parleml-fe") == compare_fe.arms_of("tabpfn")
+    assert compare_fe.fe_family("parleml-fe", "tabpfn") == "foundation" == compare_fe.FOUNDATION_FAMILY
+    # Without --arms both arms run; --arms autogluon runs the reference alone, as before the second arm.
+    assert compare_fe._arguments(["--families", "tabpfn"]).arms == list(compare_fe.ARMS)
+    assert compare_fe._arguments(["--families", "tabpfn", "--arms", "autogluon"]).arms == ["autogluon"]
+    seen: list = []
+    ahead: list = []
+    builds_nothing = compare_fe.builds_nothing
+    _fake_autogluon(monkeypatch, seen)
+    monkeypatch.setattr(compare_fe, "_fe_times", lambda predictor, model, X: {"fe_fit_s": 2.5, "fe_transform_s": 0.25})
+    monkeypatch.setattr(compare_fe, "builds_nothing", lambda key_: False)
+
+    def fit_ahead(family: str, split_: Split, folds_: np.ndarray, X_test: pd.DataFrame, **kwargs: object) -> str:
+        ahead.append((family, folds_, X_test, kwargs))
+        return "ahead-1"
+
+    monkeypatch.setattr(fe_stage, "fit_ahead", fit_ahead)
+    split = _mixed_split()
+    _, times = compare_fe.fit_and_predict("parleml-fe", "tabpfn", split, path=tmp_path, seed=3, cpus=2, time_limit=60)
+    family, folds, X_test, kwargs = ahead[-1]
+    assert family == "foundation" and kwargs == {"seed": 3, "cpus": 2, "settings": None}
+    assert np.array_equal(folds, bag_folds(split.train["y"], "binary", 3))
+    assert X_test.index.tolist() == list(range(len(split.train), len(split.train) + len(split.test)))
+    models, frame, fit_kwargs = seen[-1]
+    assert models == {"TABPFN-3": [{arms.FEATURE_STAGE_KEY: fe_stage.stage("foundation", "ahead-1")}]}
+    assert models == compare_fe.arm_models("parleml-fe", "tabpfn", split, seed=3, ahead="ahead-1")
+    assert frame.equals(split.train) and np.array_equal(fit_kwargs["folds"], folds) and fit_kwargs["gpus"] == "auto"
+    assert times["fe_fit_s"] == 2.5 and times["fit_s"] == round(times["model_fit_s"] + 2.5, 1)
+    # On a table parleml-fe builds nothing on for a foundation model, no model is fitted.
+    monkeypatch.setattr(compare_fe, "builds_nothing", lambda key_: True)
+    with pytest.raises(compare_fe.NothingBuilt, match="builds no column for a foundation model"):
+        compare_fe.fit_and_predict("parleml-fe", "tabpfn", split, path=tmp_path, seed=3, cpus=2, time_limit=60)
+    assert len(seen) == 1
+    # The check reads the attribute records of the parleml-fe fitted ahead: every one a declared column, or not.
+    attributes = [types.SimpleNamespace(origin="declared"), types.SimpleNamespace(origin="basic")]
+    engineer = types.SimpleNamespace(attributes_={"foundation": types.SimpleNamespace(attributes=attributes)})
+    monkeypatch.setattr(fe_stage, "_AHEAD", {"k": fe_stage._Ahead(engineer, "foundation", pd.DataFrame(), 1.0)})
+    assert not builds_nothing("k")
+    attributes.pop()
+    assert builds_nothing("k")
+
+
+def test_the_tabpfn_parleml_fe_arm_is_recorded_as_skipped_where_parleml_fe_builds_nothing(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """In a run: the raw arm is fitted, the parleml-fe arm recorded as skipped with the reason, never as a failure,
+    and a relaunch fits neither again."""
+    suite = tmp_path / "mini.json"
+    suite.write_text(json.dumps({"name": "mini", "datasets": [ENTRY]}), encoding="utf-8")
+    fits: list[str] = []
+
+    def fit_and_predict(arm: str, family: str, split: Split, **kwargs: object) -> tuple[np.ndarray, dict]:
+        if arm == "parleml-fe":
+            raise compare_fe.NothingBuilt(compare_fe.UNCHANGED)
+        fits.append(f"{family} {arm}")
+        return np.linspace(0, 1, len(split.test_idx)), {"fit_s": 2.0, "predict_s": 0.5,
+                                                         "columns": {"mean": 1.0, "min": 1, "max": 1}}
+
+    monkeypatch.setattr(compare_fe, "HERE", tmp_path)
+    monkeypatch.setattr(recording, "FITS", tmp_path / ".fits")
+    monkeypatch.setattr(compare_fe, "require", lambda *args: None)
+    monkeypatch.setattr(compare_fe, "require_references", lambda families: None)
+    monkeypatch.setattr(compare_fe, "require_foundation", lambda families, arms_: None)
+    monkeypatch.setattr(compare_fe, "model_limits", lambda key_: {"max_rows": None, "max_features": None,
+                                                                  "max_classes": None})
+    monkeypatch.setattr(compare_fe, "installed", {"tabpfn": "8.1.0"}.get)
+    monkeypatch.setattr(compare_fe, "fe_environment", lambda: FE_ENV)
+    monkeypatch.setattr(compare_fe, "load", lambda entry, fold, cache, repeat: _split())
+    monkeypatch.setattr(compare_fe, "fit_and_predict", fit_and_predict)
+    argv = ["--suite", str(suite), "--folds", "0", "--cache", str(tmp_path), "--families", "tabpfn"]
+    assert compare_fe.main(argv) == 0
+    assert fits == ["tabpfn autogluon"]
+    out = tmp_path / "results" / "mini-fe.jsonl"
+    raw, skipped = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert raw["arm"] == "autogluon" and "score" in raw and "skipped" not in raw
+    assert skipped["arm"] == "parleml-fe" and skipped["skipped"] == compare_fe.UNCHANGED
+    assert "score" not in skipped and "error" not in skipped and skipped["model_versions"] == {"tabpfn": "8.1.0"}
+    assert "skipped: parleml-fe builds no column" in recording.progress("toy", 0, "tabpfn", "parleml-fe", "rmse",
+                                                                        skipped, tmp_path / "x.log")
+    fits.clear()
+    assert compare_fe.main([*argv, "--retry-failed"]) == 0 and fits == []
+
+
+def test_the_tabpfn_parleml_fe_arm_needs_a_parleml_fe_with_the_foundation_family_before_any_fit(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pfe_families = pytest.importorskip("parleml_fe.families")
+    compare_fe.require_foundation(["tabpfn"], ["autogluon", "parleml-fe"])          # this parleml-fe has it
+    monkeypatch.setattr(pfe_families, "FAMILIES", tuple(f for f in pfe_families.FAMILIES if f.name != "foundation"))
+    monkeypatch.setattr(compare_fe, "installed", {"parleml-fe": "0.9.1"}.get)
+    with pytest.raises(SystemExit, match=r"parleml-fe 0\.9\.1 has no family 'foundation'.*needs parleml-fe 0\.9\.2 "
+                                         r'or a later 0\.9 release: pip install -U "parleml-fe>=0\.9\.2,<0\.10"'):
+        compare_fe.require_foundation(["lightgbm", "tabpfn"], list(compare_fe.ARMS))
+    compare_fe.require_foundation(["tabpfn"], ["autogluon"])                         # the reference alone
+    compare_fe.require_foundation(["lightgbm"], list(compare_fe.ARMS))               # no foundation model named
+    # A run stops before anything is written.
+    monkeypatch.setattr(compare_fe, "require", lambda *args: None)
+    monkeypatch.setattr(compare_fe, "require_references", lambda families: None)
+    monkeypatch.setattr(compare_fe, "fit_and_predict", lambda *a, **k: pytest.fail("fitted"))
+    suite = tmp_path / "mini.json"
+    suite.write_text(json.dumps({"name": "mini", "datasets": [ENTRY]}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="has no family 'foundation'"):
+        compare_fe.main(["--suite", str(suite), "--families", "tabpfn", "--out", str(tmp_path / "out.jsonl")])
+    assert not (tmp_path / "out.jsonl").exists()
+
+
+def _dated_split(dates: bool = True, n: int = 90) -> Split:
+    """A small binary table of a number, a category and (``dates``) a date, two thirds of it training rows."""
+    rng = np.random.default_rng(0)
+    frame = pd.DataFrame({"x": rng.normal(size=n), "city": rng.choice(["a", "b", "c"], n).astype(object),
+                          "joined": pd.Timestamp("2020-01-01") + pd.to_timedelta(rng.integers(0, 900, n), unit="D"),
+                          "y": rng.integers(0, 2, n)})
+    frame["y"] = ((frame["x"] + rng.normal(scale=0.5, size=n)) > 0).astype(int)
+    if not dates:
+        frame = frame.drop(columns=["joined"])
+    half = n * 2 // 3
+    return Split("toy", frame, "y", "binary", "auc", np.arange(half), np.arange(half, n), ["x"], ["city"],
+                 ["joined"] if dates else [])
+
+
+def test_the_tabpfn_parleml_fe_arm_runs_end_to_end_with_a_stand_in_model_refitted_on_all_training_rows(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The arm's whole path on a few made-up rows, a small LightGBM in TabPFN-3's place (no GPU here) and refitted on
+    all training rows after its 5 bag folds, as AutoGluon ships TabPFN-3 (its ``refit_folds``): parleml-fe fitted
+    for a foundation model, the 5 fold models each on its own fold, the one model kept reading the training rows'
+    attributes as parleml-fe's fit on all of them made them, parleml-fe's seconds and the columns read."""
+    pytest.importorskip("parleml_fe")
+    pytest.importorskip("fe_stage")
+    stand_in = arms.Roster({"GBM": [{"num_boost_round": 10, "ag_args_ensemble": {"refit_folds": True}}]}, ())
+    monkeypatch.setitem(compare_fe.MODELS, "tabpfn", stand_in)
+    trained: list = []
+    real = compare_fe.train_autogluon
+
+    def train(*args: object, **kwargs: object) -> object:
+        trained.append((real(*args, **kwargs), kwargs))
+        return trained[-1][0]
+
+    monkeypatch.setattr(compare_fe, "train_autogluon", train)
+    split = _dated_split()
+    pred, measured = compare_fe.fit_and_predict("parleml-fe", "tabpfn", split, path=tmp_path / "fit", seed=0, cpus=1,
+                                                time_limit=120)
+    assert pred.shape == (len(split.test_idx), 2) and np.isfinite(pred).all()
+    # The number, the category and the date's parts (the date itself has left): what the model reads.
+    assert measured["columns"]["mean"] > 3 and measured["fe_fit_s"] >= 0 and measured["fe_transform_s"] >= 0
+    assert measured["fit_s"] == round(measured["model_fit_s"] + measured["fe_fit_s"], 1)
+    (predictor, kwargs), = trained
+    assert kwargs["gpus"] == "auto"
+    (name,) = [m for m in predictor.model_names() if "WeightedEnsemble" not in m]
+    (refit,) = arms.fold_models(predictor, name)                    # the bag refitted into one model
+    stage = refit._model_specific_feature_generators
+    assert (stage.family, stage.fold, stage.all_rows) == ("foundation", -1, True)
+    # A table with nothing for a foundation model: parleml-fe is fitted, no model.
+    with pytest.raises(compare_fe.NothingBuilt):
+        compare_fe.fit_and_predict("parleml-fe", "tabpfn", _dated_split(dates=False), path=tmp_path / "fit2", seed=0,
+                                   cpus=1, time_limit=120)
+    assert len(trained) == 1
+
+
+def _tabpfn_record(arm: str, dataset: str, rmse: float | None, **extra: object) -> dict:
+    """A record of either TabPFN-3 arm, fitted on its own machine with its own PyTorch."""
+    return {**_fe_record(arm, dataset, rmse, roster="tabpfn"),
+            "machine": {"processor": "gpu-host", "ram_gb": 64, "image": None},
+            "versions": {**ENV["versions"], "torch": "2.10.0+cu126"}, "model_versions": {"tabpfn": "8.1.0"}, **extra}
+
+
+def test_the_tabpfn_parleml_fe_arm_is_reported_against_its_raw_columns_and_skipped_tables_in_no_average() -> None:
+    measured = {"score", "test_pred", "test_y", "fit_s", "predict_s", "columns", "fe_fit_s", "fe_transform_s"}
+    unchanged = ({k: v for k, v in _tabpfn_record("parleml-fe", "c", 1.0).items() if k not in measured}
+                 | {"skipped": compare_fe.UNCHANGED})
+    # On a parleml-fe halves the raw columns' error; on b both are 1.25; on c the arm was skipped.
+    records = [_tabpfn_record("autogluon", "a", 0.8, fit_s=4.0), _tabpfn_record("parleml-fe", "a", 0.4),
+               _tabpfn_record("autogluon", "b", 1.25, fit_s=6.0), _tabpfn_record("parleml-fe", "b", 1.25),
+               _tabpfn_record("autogluon", "c", 1.0, fit_s=5.0), unchanged]
+    found = fe_report.comparison_records([*_two_datasets(), *records])
+    text = fe_report.comparison_markdown(found)
+    families, rest = text.split("### TabPFN-3 on raw columns (a reference)")
+    reference, _ = rest.split(fe_report.NOTE)
+    assert families + fe_report.NOTE in fe_report.comparison_markdown(_two_datasets())
+    # The reference's own row reads its raw columns alone, on every table it scored.
+    assert "3 datasets, 3 dataset-splits." in reference and "| TabPFN-3 on raw columns | 3 | 0 | 4 |" in reference
+    assert "set against it below" in reference and "Neither TabPrep nor parleml-fe" not in reference
+    _, part = reference.split("#### parleml-fe in front of TabPFN-3")
+    assert "There is no TabPrep row: TabPrep is built for tree models." in part
+    assert ("**parleml-fe, same TabPFN-3 against TabPFN-3 on raw columns:** 1 win, 1 tie, 0 losses over 2 datasets; "
+            "lift over all datasets +29.29%") in part
+    assert "2 datasets, fold 0. Skipped, as parleml-fe builds no column for a foundation model there: c." in part
+    assert ("| Arm | Lift over raw columns | Columns | Fit + predict (s) | Predict (s) | Feature engineering (s) |"
+            in part)
+    assert "| TabPFN-3 on raw columns | reference | 4 | 6.0 | 1.00 | – |" in part    # medians over a and b alone
+    assert "| parleml-fe, same TabPFN-3 | +29.29% [" in part and "(1 W / 1 T / 0 L) | 12 | 11.5 | 1.50 | 3.5 |" in part
+    assert "| a | regression | rmse | 0.8000 | 0.4000 | +50.00% [+50.00, +50.00] win |" in part
+    assert "| c |" not in part
+    made = part[part.index("Runs:"):]
+    assert "- TabPFN-3 on raw columns: " in made and "- parleml-fe, same TabPFN-3: " in made
+    assert "parleml-fe code fe1" in made and "gpu-host, 64 GB" in made
+    # The CSVs: the arm's line in the families' shape after the reference's, and its datasets and splits.
+    lines = list(csv.DictReader(io.StringIO(fe_report.comparison_csv(found))))
+    assert [(x["family"], x["arm"], x["status"]) for x in lines[-2:]] == [
+        ("tabpfn", "autogluon", "reference"), ("tabpfn", "parleml-fe", "measured")]
+    assert lines[-2]["datasets"] == "3"
+    fe = lines[-1]
+    assert (fe["datasets"], fe["raw_lift_pct"], fe["raw_wins"], fe["raw_ties"], fe["raw_losses"], fe["fits"]) == (
+        "2", "29.289322", "1", "1", "0", "2")
+    assert fe["tabprep_lift_pct"] == "" and fe["median_feature_engineering_s"] == "3.5"
+    datasets = [x for x in csv.DictReader(io.StringIO(fe_report.datasets_csv(found))) if x["family"] == "tabpfn"]
+    assert [(x["dataset"], x["arm"], x["reference"], x["verdict"]) for x in datasets] == [
+        ("a", "parleml-fe", "raw", "win"), ("b", "parleml-fe", "raw", "tie")]
+    splits = [x for x in csv.DictReader(io.StringIO(fe_report.splits_csv(found))) if x["family"] == "tabpfn"]
+    assert [(x["reference"], x["fold"], x["datasets"], x["lift_pct"]) for x in splits] == [
+        ("raw", "0", "2", "29.289322")]
+    assert "TabPFN" not in fe_report.grouped_markdown(found, [{"title": "All", "datasets": ["a", "b", "c"]}])
+    # Its records alone report too.
+    assert "#### parleml-fe in front of TabPFN-3" in fe_report.comparison_markdown(
+        fe_report.comparison_records(records))
+
+
 def test_the_spread_is_written_per_dataset_and_per_split() -> None:
     """Beside the lift over all datasets: each dataset's own lift with its verdict (a failed arm has a verdict and no
     lift), and the lift of each split alone, which says how far the average moves from one split to the next."""
@@ -2026,14 +2804,15 @@ def test_the_requirements_install_parleml_fe_beside_parleml_and_autogluon() -> N
 
 def test_the_fe_comparisons_requirements_install_parleml_fe_and_autogluon_alone() -> None:
     """requirements-fe.txt: parleml-fe of the same releases and requirements.txt's other lines at the same versions,
-    without ParleML's engine and without PyTorch (installed for the neural net alone, at requirements.txt's range)."""
+    PyTorch for the neural net among them, without ParleML's engine; the TabPFN reference's extra is named, not
+    installed."""
     fe, everything = _requirement_lines("requirements-fe.txt"), _requirement_lines("requirements.txt")
-    assert fe == [line for line in everything if not line.startswith(("parleml-ml4", "torch"))]
+    assert fe == [line for line in everything if not line.startswith("parleml-ml4")]
     assert fe[0] == f"parleml-fe>={arms.PARLEML_MIN_VERSION},<{arms.PARLEML_NEXT_RELEASE}"
-    for name in ("requirements.txt", "requirements-autogluon.txt"):
+    for name in ("requirements.txt", "requirements-autogluon.txt", "requirements-fe.txt"):
         assert arms.TORCH_REQUIREMENT in _requirement_lines(name)
     text = (Path(__file__).parent / "requirements-fe.txt").read_text(encoding="utf-8")
-    assert f'pip install "{arms.TORCH_REQUIREMENT}"' in text
+    assert f'pip install "autogluon.tabular[tabpfn]=={AUTOGLUON_VERSION}"' in text
     assert recording.REQUIREMENTS_FE.name == "requirements-fe.txt" and recording.REQUIREMENTS_FE.exists()
 
 
@@ -2078,6 +2857,20 @@ def test_a_parleml_fits_code_digest_covers_its_engine_and_parleml_fe(tmp_path: P
     assert recording.environment()["parleml_code"] == "parleml_ml4+parleml_fe"
 
 
+def test_a_code_digest_reads_the_installed_files_whatever_the_imported_module_names(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A module whose import names another file than the one installed: the digest stays the installed files'.
+    monkeypatch.syspath_prepend(str(tmp_path))
+    _package(tmp_path, "fake_built", "x = 1\n")
+    importlib.invalidate_caches()
+    before = recording.code_digest("fake_built")
+    module = importlib.import_module("fake_built")
+    monkeypatch.setitem(sys.modules, "fake_built", module)
+    module.__spec__ = importlib.util.spec_from_loader("fake_built", loader=None,
+                                                      origin=str(tmp_path / "elsewhere" / "__init__.py"))
+    assert recording.code_digest("fake_built") == before
+
+
 class _Response(io.BytesIO):
     def __enter__(self) -> _Response:
         return self
@@ -2112,8 +2905,8 @@ def test_a_busy_mirror_is_tried_again_and_a_missing_file_stops_at_once(tmp_path:
     with pytest.raises(SystemExit, match="https://mirror/x: 404 busy; the suite names a file the mirror does not "):
         tabarena._fetch("https://mirror/x", part)
     answers[:] = [busy(429), busy(502), urllib.error.URLError("down")]
-    with pytest.raises(SystemExit, match=r"https://mirror/x: the download failed 3 times \(last: .*down.*\); run the "
-                                         r"same command again to resume"):
+    with pytest.raises(tabarena.DownloadFailed, match=r"https://mirror/x: the download failed 3 times \(last: "
+                                                      r".*down.*\); run the same command again to resume"):
         tabarena._fetch("https://mirror/x", part)
 
 
@@ -2177,3 +2970,189 @@ def test_every_autogluon_model_trains_on_its_own_bag_folds_parleml_fe(model: str
     if model == "LGB":                                  # the renamed column: the rows as AutoGluon made them miss it
         with pytest.raises(KeyError, match="z_w"):
             stage.transform(rows)
+
+
+def test_the_set_of_all_suites_holds_each_table_once_and_reads_each_as_its_own_suite() -> None:
+    import role_tables
+    import suite_sets
+
+    suites = recording.HERE / "suites"
+    suite = suite_sets.read_suite(suites / "all36.json")
+    names = [e["name"] for e in suite["datasets"]]
+    assert suite["name"] == "all36" and len(names) == len(set(names)) == 37   # 36 tables, one read twice
+    found = suite_sets.groups(suites / "all36.json")
+    assert [len(g["datasets"]) for g in found] == [24, 6, 5, 5] and len({g["title"] for g in found}) == 4
+    # The county employees, read twice, weigh once in a row over all tables.
+    assert found[1]["again"] == suite_sets.second_readings(suites / "all36.json") == \
+        {"employee_salaries_words": "employee_salaries"}
+    assert {name for g in found for name in g["datasets"]} == set(names)
+    by_name = {e["name"]: e for e in suite["datasets"]}
+    own = {member: json.loads((suites / f"{member}.json").read_text(encoding="utf-8"))
+           for member in ("tabarena24", "roles5", "text5", "coords5")}
+    # Each table is its own suite's entry, read by its own suite's loader: a table of the mirror plainly, a table
+    # with roles or files of its own by role_tables.
+    for member, one in own.items():
+        for entry in one["datasets"]:
+            mine = by_name[entry["name"]]
+            assert run.identity(mine) == run.identity(entry), entry["name"]
+            if member != "coords5" or entry["name"] not in {e["name"] for e in own["tabarena24"]["datasets"]}:
+                assert role_tables.declares_roles(suite, mine) is role_tables.declares_roles(one), entry["name"]
+    # The three tables coords5 shares with tabarena24 are tabarena24's entries: one fit, read by both groups.
+    shared = set(found[0]["datasets"]) & set(found[3]["datasets"])
+    assert len(shared) == 3 and not any(role_tables.declares_roles(suite, by_name[name]) for name in shared)
+    assert sum(role_tables.declares_roles(suite, e) for e in suite["datasets"]) == 13
+    # A plain suite is read as it is, and is one group.
+    plain = suite_sets.read_suite(suites / "coords5.json")
+    assert plain == own["coords5"] and role_tables.declares_roles(plain, plain["datasets"][0])
+    assert [g["title"] for g in suite_sets.groups(suites / "coords5.json")] == ["coords5"]
+    assert [e["name"] for e in run.entries(suite, "houses,titanic")] == ["titanic", "houses"]
+
+
+def test_a_set_refuses_one_name_for_two_tables_and_a_set_inside_a_set(tmp_path: Path) -> None:
+    import suite_sets
+
+    def write(name: str, content: dict) -> Path:
+        path = tmp_path / name
+        path.write_text(json.dumps(content), encoding="utf-8")
+        return path
+
+    write("one.json", {"name": "one", "datasets": [ENTRY]})
+    write("same.json", {"name": "same", "loader": "roles", "datasets": [{**ENTRY, "source": "tabarena"}]})
+    write("other.json", {"name": "other", "datasets": [{**ENTRY, "revision": "s" * 40}]})
+    both = write("both.json", {"name": "both", "groups": [{"suite": "one.json", "title": "One"},
+                                                           {"suite": "same.json", "title": "Same"}]})
+    assert suite_sets.read_suite(both)["datasets"] == [{**ENTRY, "loader": None}]
+    assert suite_sets.groups(both) == [{"title": "One", "datasets": ["toy"]}, {"title": "Same", "datasets": ["toy"]}]
+    clash = write("clash.json", {"name": "clash", "groups": [{"suite": "one.json", "title": "One"},
+                                                             {"suite": "other.json", "title": "Other"}]})
+    with pytest.raises(SystemExit, match=re.escape("other.json gives the name 'toy' to another table")):
+        suite_sets.read_suite(clash)
+    nested = write("nested.json", {"name": "nested", "groups": [{"suite": "both.json", "title": "Both"}]})
+    with pytest.raises(SystemExit, match=re.escape("both.json is itself a set of suites")):
+        suite_sets.read_suite(nested)
+    with pytest.raises(SystemExit, match="names its suites"):
+        suite_sets.read_suite(write("mixed.json", {"name": "mixed", "groups": [], "datasets": [ENTRY]}))
+
+
+def test_files_a_user_has_not_fetched_stop_the_run_before_any_fit_or_leave_their_tables_out(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import suite_sets
+
+    mirror = dict(ENTRY)
+    downloaded = {"name": "public", "source": "url", "files": [{"url": "https://example.org/p.csv", "sha256": "0"}]}
+    mine = {"name": "kaggle", "source": "url", "files": [{"local": "k.csv", "from": "its page", "sha256": "0"}]}
+    chosen = [mirror, downloaded, mine]
+    with pytest.raises(SystemExit, match=r"not in the cache: kaggle \(k.csv\)\..*--skip-unfetched"):
+        suite_sets.fetched(chosen, tmp_path, skip=False)
+    assert suite_sets.fetched(chosen, tmp_path, skip=True) == [mirror, downloaded]
+    assert "left out, their files not fetched: kaggle (k.csv)" in capsys.readouterr().out
+    (tmp_path / "role_tables" / "kaggle").mkdir(parents=True)
+    (tmp_path / "role_tables" / "kaggle" / "k.csv").write_text("x", encoding="utf-8")
+    assert suite_sets.fetched(chosen, tmp_path, skip=False) == chosen
+    # Both comparisons take the option.
+    assert run._arguments(["--skip-unfetched"]).skip_unfetched and not run._arguments([]).skip_unfetched
+    assert compare_fe._arguments(["--skip-unfetched"]).skip_unfetched
+
+
+def test_the_fe_report_gives_each_familys_lifts_by_group_of_tables_and_over_all_tables_once() -> None:
+    # a and b as _two_datasets; on c the raw columns and TabPrep score 1 and parleml-fe 0.5.
+    records = [*_two_datasets(), _fe_record("autogluon", "c", 1.0), _fe_record("autogluon-prep", "c", 1.0),
+               _fe_record("parleml-fe", "c", 0.5, fit_s=20.0)]
+    found = [{"title": "First", "datasets": ["a", "b"]}, {"title": "Second", "datasets": ["a", "c", "d"]}]
+    text = fe_report.grouped_markdown(records, found)
+    assert text.startswith("## By group of tables\n\n### LightGBM\n\n")
+    assert "| Tables | Measured | parleml-fe over raw columns | parleml-fe over TabPrep FE |" in text
+    rows = {line.split(" | ")[0].lstrip("| "): line for line in text.splitlines() if line.startswith("| ")}
+    # First: a (ratio 0.5 over the raw columns) and b (1): 1 - sqrt(0.5).
+    assert rows["First"].startswith("| First | 2 of 2 | +29.29%") and "(1 W / 1 T / 0 L)" in rows["First"]
+    # Second: a and c, both halved; d has no record, so 2 of its 3 tables are measured.
+    assert rows["Second"].startswith("| Second | 2 of 3 | +50.00%") and "(2 W / 0 T / 0 L)" in rows["Second"]
+    # All tables: a counts once, though both groups hold it: 1 - 0.25 ** (1/3), over the 4 tables of the groups.
+    every = rows["All tables, each once"]
+    assert every.startswith("| All tables, each once | 3 of 4 | +37.00%") and "(2 W / 1 T / 0 L)" in every
+    whole = fe_report.summarize(records)[0]
+    raw = next(r for r in whole.rows if r.arm == "parleml-fe").lifts["autogluon"]
+    assert (raw.wins, raw.ties, raw.losses) == (2, 1, 0)
+    # c is a second reading of a: it counts in its group's row, and the row over all tables reads a alone and b.
+    found[1]["again"] = {"c": "a"}
+    text = fe_report.grouped_markdown(records, found)
+    rows = {line.split(" | ")[0].lstrip("| "): line for line in text.splitlines() if line.startswith("| ")}
+    assert rows["Second"].startswith("| Second | 2 of 3 | +50.00%")
+    assert rows["All tables, each once"].startswith("| All tables, each once | 2 of 3 | +29.29%")
+    assert "c reads the rows of a with other roles declared, and counts in its group's row only" in text
+
+
+def test_the_fe_report_once_leaves_a_second_reading_out_of_the_file_it_writes(tmp_path: Path) -> None:
+    results, suite, out = tmp_path / "fe.jsonl", tmp_path / "suite.json", tmp_path / "fe.csv"
+    results.write_text("".join(json.dumps(r) + "\n" for r in _two_datasets()), encoding="utf-8")
+    suite.write_text(json.dumps({"name": "toy", "datasets": [{"name": "a"}, {"name": "b", "reading_of": "a"}]}),
+                     encoding="utf-8")
+
+    def datasets(*options: str) -> set[str]:
+        assert fe_report.main([str(results), "--csv", str(out), *options]) == 0
+        with out.open(newline="", encoding="utf-8") as handle:
+            return {row["datasets"] for row in csv.DictReader(handle) if row["status"] == "measured"}
+
+    assert datasets() == {"2"} and datasets("--once", str(suite)) == {"1"}
+
+
+def test_the_report_gives_parlemls_lifts_by_group_of_tables_and_over_all_tables_once() -> None:
+    y = np.linspace(0, 1, 50)
+    records = [{**_record("autogluon", 0, y, y + 0.3), "failed_attempts": 0},
+               {**_record("parleml", 0, y, y + 0.1), "failed_attempts": 0},
+               {**_record("autogluon", 0, y, y + 0.1), "dataset": "toy2", "failed_attempts": 0},
+               {**_record("parleml", 0, y, y + 0.3), "dataset": "toy2", "failed_attempts": 0}]
+    found = [{"title": "First", "datasets": ["toy"]}, {"title": "Second", "datasets": ["toy", "toy2", "toy3"]}]
+    text = render(records, found)
+    assert "| Tables | Run | ParleML vs AutoGluon |" in text
+    assert "| First | 1 of 1 | 1 dataset: 1 win, 0 ties, 0 losses; lift over all datasets +66.67%" in text
+    assert "| Second | 2 of 3 | 2 datasets: 1 win, 0 ties, 1 loss; lift over all datasets +0.00%" in text
+    assert "| All tables, each once | 2 of 3 | 2 datasets: 1 win, 0 ties, 1 loss;" in text
+    # toy2 read again as toy: the last row holds toy alone.
+    found[1]["again"] = {"toy2": "toy"}
+    text = render(records, found)
+    assert "| All tables, each once | 1 of 2 | 1 dataset: 1 win, 0 ties, 0 losses;" in text
+    assert "toy2 reads the rows of toy with other roles declared" in text
+    assert "| Tables | Run |" not in render(records)                   # without groups, the report as it was
+
+
+def test_two_runs_that_want_the_same_file_at_once_download_it_once(tmp_path: Path,
+                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+    import threading
+
+    fetched, both = [], threading.Barrier(2)
+
+    def fetch(url: str, part: Path) -> None:
+        fetched.append(url)
+        time.sleep(0.3)                                 # the second run arrives while the first still downloads
+        part.write_bytes(b"table")
+
+    monkeypatch.setattr(tabarena, "_fetch", fetch)
+    dest, got = tmp_path / "cache" / "dataset.parquet", []
+
+    def run() -> None:
+        both.wait(10)
+        got.append(tabarena._download("https://x/dataset.parquet", dest, sha256=hashlib.sha256(b"table").hexdigest()))
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert got == [dest, dest] and len(fetched) == 1 and dest.read_bytes() == b"table"
+
+
+def test_a_run_that_needs_a_later_release_says_so_before_any_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The parleml-mli runs read their release from requirements-mli.txt and stop on an earlier or missing one."""
+    monkeypatch.setattr(recording, "installed", {"parleml-mli": "0.9.1"}.get)
+    with pytest.raises(SystemExit, match=r"explain_models\.py needs parleml-mli.*0\.9\.2.*parleml-mli 0\.9\.1 is "
+                                         r"installed: pip install -U -r requirements-mli\.txt"):
+        recording.require_release("parleml-mli", "requirements-mli.txt", "explain_models.py")
+    monkeypatch.setattr(recording, "installed", {}.get)
+    with pytest.raises(SystemExit, match="parleml-mli is not installed"):
+        recording.require_release("parleml-mli", "requirements-mli.txt", "rules_tables.py")
+    monkeypatch.setattr(recording, "installed", {"parleml-mli": "0.9.4"}.get)
+    recording.require_release("parleml-mli", "requirements-mli.txt", "archetype_tables.py")
+    with pytest.raises(ValueError, match="names no parleml-ml4"):
+        recording.require_release("parleml-ml4", "requirements-mli.txt", "explain_models.py")

@@ -67,7 +67,7 @@ from recording import (
     timed,
     work_folder,
 )
-from run import DEFAULT_SUITE, entries, identity, parse_folds
+from run import DEFAULT_SUITE, entries, identity, parse_folds, use
 from scoring import held_out, scores, stored
 from tabarena import DEFAULT_CACHE, Split, describe, load
 
@@ -144,7 +144,7 @@ def header(entry: Mapping[str, Any], fold: int, arm: str, args: argparse.Namespa
     revision, digest = identity(entry)
     return {"harness": HARNESS_VERSION, "dataset": entry["name"], "revision": revision,
             "table_sha256": digest, "repeat": args.repeat, "fold": fold, "roster": args.preset,
-            "arm": arm, "seed": args.seed, "cpus": args.cpus, "time_limit": args.time_limit, **env}
+            "arm": arm, "seed": args.seed, "cpus": args.cpus, "time_limit": args.time_limit, **env, **use(entry)}
 
 
 def fit(arm: str, preset: str, split: Split, *, path: str, seed: int, cpus: int, time_limit: int) -> PresetFit:

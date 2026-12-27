@@ -129,7 +129,8 @@
       "sources": [
         "text"
       ],
-      "terms": "Its source, a MachineHack hackathon, states no terms and its page is gone. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only."
+      "terms": "Its source, a MachineHack hackathon, states no terms and its page is gone. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only.",
+      "use": "non-commercial"
     },
     {
       "name": "data_scientist_salary",
@@ -177,7 +178,8 @@
         "messy",
         "codes"
       ],
-      "terms": "Its source, a MachineHack hackathon, states no terms and its page is gone. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only."
+      "terms": "Its source, a MachineHack hackathon, states no terms and its page is gone. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only.",
+      "use": "non-commercial"
     },
     {
       "name": "imdb_genre_prediction",
@@ -223,7 +225,8 @@
         "tokens",
         "messy"
       ],
-      "terms": "Its source, Kaggle PromptCloudHQ/imdb-data, states no licence beyond its description; its rows were collected from IMDb, whose conditions of use apply to them. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only."
+      "terms": "Its source, Kaggle PromptCloudHQ/imdb-data, states no licence beyond its description; its rows were collected from IMDb, whose conditions of use apply to them. The file is the AutoGluon multimodal text benchmark's copy (Shi et al. 2021), which its authors release under CC BY-NC-SA 4.0 (non-commercial), the original licence applying to data published before. Whether your use fits these terms is yours to decide; the harness downloads the file to your machine only.",
+      "use": "non-commercial"
     }
   ]
 }

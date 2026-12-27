@@ -2,7 +2,7 @@
 # The `autogluon` and `autogluon-prep` arms of both comparisons then run in an environment where no ParleML code is
 # installed:
 #   python run.py --arms autogluon,autogluon-prep
-#   python compare_fe.py --arms autogluon,autogluon-prep
+#   python compare_fe.py --arms autogluon,autogluon-prep,autogluon-prep-lightgbm-raw,autogluon-prep-lightgbm
 # The lines are requirements.txt's without ParleML's, so both environments hold the same libraries.
 autogluon.tabular[catboost,xgboost,lightgbm]==1.6.3
 torch>=2.10,<2.14

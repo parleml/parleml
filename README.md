@@ -8,13 +8,18 @@ feature engineering, eight kinds of ML problem, explanations tested on unseen ro
 mapped to regulation. It runs in one container on your own machine or servers, even offline, with
 no telemetry.
 
+Prefer to watch?
+
+- [What ParleML is](https://youtu.be/g5B96hcg_pw), 6 minutes
+- [Install ParleML in four steps](https://youtu.be/ldG4Kjl7Tac), 2 minutes
+
 This repository holds the benchmark scripts and is where you report bugs, ask questions, suggest
 features and read the release notes. ParleML itself ships as a container image and as Python packages.
 
 ## Get it
 
 ```bash
-docker run -d --name parleml -p 127.0.0.1:8000:8000 -e PARLEML_OPEN_MODE_AGENT_ADMIN=true -v parleml-data:/app/data_root ghcr.io/parleml/parleml:0.9.1
+docker run -d --name parleml -p 127.0.0.1:8000:8000 -e PARLEML_OPEN_MODE_AGENT_ADMIN=true -v parleml-data:/app/data_root ghcr.io/parleml/parleml:0.9.2
 ```
 
 Then open http://localhost:8000. You need Docker and about 8 GB of free memory.
@@ -51,10 +56,12 @@ builds what none of it provides, and joins it all into one auditable process.
 - **Eight kinds of ML problem, five beyond AutoGluon:** classification, regression and forecasting,
   plus ranking, recommendation, basket rules, clustering and anomaly detection, which AutoGluon
   doesn't do. Every one of them explained.
-- **parleml-fe: our own feature engineering, in every model.** Also a pip library of its own:
+- **parleml-fe: our own feature engineering, in ParleML's standard templates.** Also a pip library of its own:
   `pip install parleml-fe` gives your own model the same feature engineering as a scikit-learn
-  transformer. The benchmarks compare it with AutoGluon's TabPrep in front of the same models
-  ([the library and its results](https://parleml.com/fe/)).
+  transformer. On 24 public datasets the same stock model has a 2.6% to 16.0% lower error with it
+  than on its raw columns, and it is ahead of AutoGluon's TabPrep on average in every model
+  family, clearly so in 6 of 7, from about 23 times fewer columns (measured in December 2026;
+  [the library and its results](https://parleml.com/fe/), [rerun it](benchmarks/)).
 - **Text, codes and many tables:** four kinds of text column, each with its own encoder; features
   from what a column means (email, IP, URL, phone, card, IBAN, address, structured codes); a
   knowledge base and recipes that build one training table from your files and databases.

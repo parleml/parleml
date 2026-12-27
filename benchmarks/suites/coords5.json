@@ -1,0 +1,127 @@
+{
+  "name": "coords5",
+  "loader": "roles",
+  "description": "5 public tables whose rows carry a place as a latitude and a longitude: house prices in California, Miami and King County, used-car listings in Italy and food deliveries in India, from 1,538 to 45,451 rows, all regression tasks scored by RMSE. Each entry names its source, its licence and its coordinate columns. No column has a declared role: both tools read the coordinates as two plain numbers. The four tables of TabArena's mirror run on TabArena's own splits; the King County table is split into three shuffled folds drawn with a seed. Three of the four are also in tabarena24. houses and miami_housing were in view while parleml-fe's neighbour averages were designed; the other three tables were not.",
+  "selection_rule": "Every table of the TabArena maintainers' Hugging Face mirror (BeyondArena, 142 tables at the pinned revision) that has a latitude column and a longitude column by name and whose curators split it at random, and the King County house sales as OpenML serves them. The mirror's two other tables with such a pair are split by time and are left out: the arms share their bag folds, which a time structure would take from them. The list was fixed by this rule before any result on the three tables that were not in view was read.",
+  "datasets": [
+    {
+      "name": "Another-Dataset-on-used-Fiat-500",
+      "rows": 1538,
+      "source": "tabarena",
+      "origin": "TabArena task 363615 (Kaggle: paolocons/another-fiat-500-dataset-1538-rows); lat and lon are where the car is offered",
+      "licence": "CC0: Public Domain (TabArena's curated dataset metadata, read 2026-12-12)",
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "fiat_500/019d7367-9b82-78a9-a53a-570038a28d0a",
+      "sha256": {
+        "table": "472ec1a2c1793560f015de5100cd357b783608c80eda5558bf7d06a75d446e9b",
+        "task": "6362b66c25fef37db9e484b0dbea18f4064f04cc35c3278e2f5a0f9344eb7c43",
+        "splits": "9ac03b57d28f63a32595716dc3ceec569f6d28326e55d7c71a8df837a27b19e9",
+        "dtypes": "ab12846e303f5f2cf40cc41b115460f2481b85f56f1a8f8659d4ae0733c60c10"
+      },
+      "coordinates": [
+        [
+          "lat",
+          "lon"
+        ]
+      ]
+    },
+    {
+      "name": "miami_housing",
+      "rows": 13776,
+      "source": "tabarena",
+      "origin": "TabArena task 363686 (OpenML miami_housing; Bourassa et al., 2021: single-family homes sold in Miami in 2016)",
+      "licence": "CC BY-NC-SA (TabArena's curated dataset metadata, read 2026-12-12): non-commercial use",
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "miami_housing/019d7368-cda5-7177-b500-4986a5e77a82",
+      "sha256": {
+        "table": "549d13f4d5cbd531cfdb85cb54d4faa282fdcf3a5d43337f79fcdfb3a6b4cd13",
+        "task": "533303480c7ce50dd6e64a263ec05e2061c598702ad24e455b214714b81d46b7",
+        "splits": "9c9e5119e4d6bb5bb8b72aa21192f7359c65dd407efbf8ad1496202bcbe6c6ca",
+        "dtypes": "fa2ac78d529f8a3fe65b055ef6b5048fddf80b1c62bec8c9ac74c441069f3991"
+      },
+      "coordinates": [
+        [
+          "LATITUDE",
+          "LONGITUDE"
+        ]
+      ],
+      "use": "non-commercial"
+    },
+    {
+      "name": "houses",
+      "rows": 19675,
+      "source": "tabarena",
+      "origin": "TabArena task 363678 (StatLib houses; Pace and Barry, 1997: California block groups of the 1990 census)",
+      "licence": "Public (TabArena's curated dataset metadata, read 2026-12-12)",
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "houses/019d7368-4493-7f1a-a1e6-d784558ee09a",
+      "sha256": {
+        "table": "9fb71c42f11b095d0b511dfd617784432419af9edfa99fd483e768af9f72f4ad",
+        "task": "5f063a41f7e3d24149ff1e69b3f483fe8bf930de4fa24e4b07572d164d15ca9b",
+        "splits": "fd5f409b92fa1979a09880e3275fa5798874576cab34bdfcc89184d07049f327",
+        "dtypes": "4a46f9051b82f8127fc556b1584656613a0aef45ed669d389efb30c4e9107ef9"
+      },
+      "coordinates": [
+        [
+          "Latitude",
+          "Longitude"
+        ]
+      ]
+    },
+    {
+      "name": "house_sales",
+      "rows": 21613,
+      "source": "url",
+      "origin": "OpenML 42731 (house_sales: homes sold in King County, Washington, May 2014 to May 2015; Kaggle: harlfoxem/housesalesprediction); id dropped (an identifier; 177 rows are a second sale of a home already in the table)",
+      "licence": "CC0 Public Domain (OpenML 42731, read 2026-12-12)",
+      "files": [
+        {
+          "url": "https://data.openml.org/datasets/0004/42731/dataset_42731.pq",
+          "format": "parquet",
+          "sha256": "02930421659bd5c0a460298822f7bdf545624102056d5e4b8e0484ceb5da81d4"
+        }
+      ],
+      "target": "price",
+      "task": "regression",
+      "metric": "rmse",
+      "drop": [
+        "id"
+      ],
+      "split": {
+        "folds": 3,
+        "seed": 0
+      },
+      "coordinates": [
+        [
+          "lat",
+          "long"
+        ]
+      ]
+    },
+    {
+      "name": "Food_Delivery_Time",
+      "rows": 45451,
+      "source": "tabarena",
+      "origin": "TabArena task 363672 (Kaggle: rajatkumar30/food-delivery-time); two places a row: the restaurant and where the order is delivered",
+      "licence": "Database Contents License (DbCL) v1.0 (TabArena's curated dataset metadata, read 2026-12-12)",
+      "revision": "2ecfe882ccfb814fc27c4de10a64ceefd5d7655c",
+      "path": "food_delivery_time/019d7367-beff-7ca7-9033-8f346962f7a1",
+      "sha256": {
+        "table": "17b77e764372ad7c9e0bedf53173155a2d4e0700ee043ff21a2a665a5569d556",
+        "task": "d056db1d0c21104f9458d9d505c1bd4f16bef9c8d4088ae5b7219ae40238d29b",
+        "splits": "86ab5059779e449d1d249a6d6e177ebecbd32b3eeaae3e8b883b0fc28670ab8e",
+        "dtypes": "e6180c6b6311ff17d1c833002ca5830f04f1bc05b25f5c0bc151589e2cbcf3d4"
+      },
+      "coordinates": [
+        [
+          "Restaurant_latitude",
+          "Restaurant_longitude"
+        ],
+        [
+          "Delivery_location_latitude",
+          "Delivery_location_longitude"
+        ]
+      ]
+    }
+  ]
+}

@@ -4,8 +4,8 @@ parleml-fe arms (:mod:`compare_fe`).
 
 parleml-fe comes before the model, as a user runs it: :func:`fit_ahead` fits one ``parleml_fe.FeatureEngineer`` on
 the split's training rows, with the dataset's own columns and their declared roles (numbers, categories, dates,
-and for a table of a suite with roles its text, token, code and messy columns), its defaults and the run's seed,
-before AutoGluon trains. Its folds are the bag folds AutoGluon then trains on
+and for a table of a suite with roles its text, token, code and messy columns and its domains), its defaults and the
+run's seed, before AutoGluon trains. Its folds are the bag folds AutoGluon then trains on
 (:func:`arms.bag_folds`, handed to AutoGluon as its ``groups``): parleml-fe plans on them once and fits a part of
 every fold on that fold's training rows (parleml-fe's per-fold use for engines, as ParleML's own engine uses it).
 
@@ -23,6 +23,13 @@ AutoGluon also fits a model's own feature generators once more before each fold 
 memory (``estimate_memory_usage``): a copy of the stage, thrown away, whose output only sizes the estimate. There the
 stage transforms the rows with the parts fitted on all training rows; nothing is fitted.
 
+A model whose bag AutoGluon refits into one model on all training rows once the bag folds are fitted (the model's own
+``refit_folds``, as AutoGluon ships TabPFN: the reference of :mod:`compare_fe`) keeps that one model alone. Its stage
+is fitted on all training rows: it hands over their attributes as the parts fitted on all of them made them (the
+label-reading ones out of fold within those rows, as a fold model's are within its fold) and transforms the test rows
+with those parts, as new rows. That model has no validation of its own; the bag fold models before it, whose
+predictions on their held-out folds AutoGluon keeps, each read their own fold, as above.
+
 The time recorded is parleml-fe's own (:func:`fold_times`): its one fit (``fe_fit_s``) and each fold model's transform
 of the test rows (``fe_transform_s``, the mean over the fold models): scores, times and column counts only.
 
@@ -31,9 +38,8 @@ robust-scaled and bounded, a number of two values mapped to 0/1, every category 
 each column with missing values; for the neural family the numbers mapped to a normal shape by their quantiles, the
 same one-hot columns and indicators. AutoGluon's stock linear model and neural net prepare their input once more, the
 way they prepare raw columns: the linear model imputes and standard-scales every number and scales the 0/1 columns to
-unit variance too, which lifts a rare level's column out of reach of the L2 penalty (on one fold of TabArena's
-``students`` table the linear model's log loss is 0.593 through AutoGluon's preparation, 0.557 reading the form as it
-is); the neural net standardizes or quantile-maps the numbers again and one-hot codes the 0/1 columns a second time.
+unit variance too, which lifts a rare level's column out of reach of the L2 penalty; the neural net standardizes or
+quantile-maps the numbers again and one-hot codes the 0/1 columns a second time.
 So in the parleml-fe arm these two families read the form as it is (:data:`FORMED`), as ParleML's own engine reads it:
 :class:`FormedLinearModel` hands the stage's output to the solver unchanged and :class:`FormedNeuralNet` passes every
 column through to the network. Everything else (the solver and its settings, the network, its training and early
@@ -44,6 +50,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -80,14 +87,42 @@ class _Ahead:
 _AHEAD: dict[str, _Ahead] = {}
 
 
-def fit_ahead(family: str, split: Split, folds: np.ndarray, X_test: pd.DataFrame, *, seed: int, cpus: int) -> str:
+def fe_config(settings: Mapping[str, Any]) -> Any:
+    """parleml-fe's ``FEConfig`` of ``settings``, each named ``section.field`` (``"interactions.max_crosses"``)
+    as parleml-fe's settings name it; a setting the installed parleml-fe does not have, or a value it refuses, stops
+    the run before any fit, named."""
+    from dataclasses import fields
+
+    from parleml_fe.config import FEConfig
+
+    sections = {f.name: f.default_factory for f in fields(FEConfig)}
+    given: dict[str, dict[str, Any]] = {}
+    for dotted, value in settings.items():
+        section, _, name = dotted.partition(".")
+        kind = sections.get(section)
+        if kind is None or name not in {f.name for f in fields(kind)}:           # type: ignore[arg-type]
+            raise SystemExit(f"the installed parleml-fe has no setting {dotted}: the variant needs a parleml-fe that "
+                             "has it")
+        given.setdefault(section, {})[name] = tuple(map(tuple, value)) if isinstance(value, list) and value and \
+            isinstance(value[0], list) else value
+    try:
+        config = FEConfig(**{section: sections[section](**values) for section, values in given.items()})  # type: ignore[misc]
+        config.check()
+        return config
+    except Exception as exc:                            # noqa: BLE001 - parleml-fe's own refusal, said as it is
+        raise SystemExit(f"parleml-fe refuses the variant's settings: {exc}") from None
+
+
+def fit_ahead(family: str, split: Split, folds: np.ndarray, X_test: pd.DataFrame, *, seed: int, cpus: int,
+              settings: Mapping[str, Any] | None = None) -> str:
     """Fit parleml-fe for ``family`` once on ``split``'s training rows, its folds the bag folds ``folds`` (each row's
     fold, :func:`arms.bag_folds`), and keep it for the fold models' stages with the rows they may read (the training
     rows and ``X_test``, whose labels must differ from the training rows'). The key the stages find it by
     (:func:`stage`). ``family`` is parleml-fe's name of the model the arm trains (:func:`compare_fe.fe_family`:
     ``"lightgbm_extra_trees"`` for the Prep LightGBM's settings); every setting is parleml-fe's default, the model
-    trained at fixed settings. A table of a suite with roles tells parleml-fe what its text, token,
-    code and messy columns are (``split.roles``), as a user of the library declares them."""
+    trained at fixed settings, but for the settings a variant changes (``settings``, :func:`fe_config`). A table of a
+    suite with roles tells parleml-fe what its text, token, code and messy columns and its domains (an e-mail address,
+    a postal code ...) are (``split.roles``), as a user of the library declares them."""
     import parleml_fe as pfe
 
     X = split.train.drop(columns=[split.target])
@@ -97,7 +132,7 @@ def fit_ahead(family: str, split: Split, folds: np.ndarray, X_test: pd.DataFrame
         folds=pfe.Folds.from_indices(fold_splits(folds), by="random"), task=split.task, family=family,
         columns=pfe.Columns(numeric=split.numeric, categorical=split.categorical, times=split.dates,
                             **split.roles),
-        random_state=seed, runtime=pfe.Runtime(n_jobs=cpus))
+        config=fe_config(settings) if settings else None, random_state=seed, runtime=pfe.Runtime(n_jobs=cpus))
     started = time.perf_counter()
     engineer.fit(X, split.train[split.target])
     fit_s = time.perf_counter() - started
@@ -130,8 +165,11 @@ class FeatureEngineerStage(AbstractFeatureGenerator):
         self.family = family
         self.ahead = ahead
         #: The bag fold whose part the fold model reads (its number among parleml-fe's folds); -1, the parts fitted on
-        #: all training rows (AutoGluon's memory estimate); None before the fit.
+        #: all training rows (AutoGluon's memory estimate, or a model fitted on all training rows); None before the fit.
         self.fold: int | None = None
+        #: Whether the model trained on all training rows (AutoGluon's refit of a bag into one model, a model's own
+        #: ``refit_folds``): it reads their attributes as parleml-fe's fit made them.
+        self.all_rows = False
 
     @staticmethod
     def get_default_infer_features_in_args() -> dict:
@@ -152,7 +190,10 @@ class FeatureEngineerStage(AbstractFeatureGenerator):
             # rows, nothing fitted. A fold model's own fit then finds its fold.
             self.fold = -1
             return self._transform(X), {}
+        # A bag fold's training rows, or all training rows: the parts fitted on all of them (index -1), whose training
+        # output holds the label-reading attributes out of fold, as parleml-fe's fit made them.
         self.fold = fold.index
+        self.all_rows = fold.index < 0
         return fold.fit_output(run.rows.loc[X.index], family=self.family), {}
 
     def _transform(self, X: pd.DataFrame) -> pd.DataFrame:
@@ -203,14 +244,18 @@ def fold_times(predictor: TabularPredictor, model: str, X_test: pd.DataFrame) ->
     """parleml-fe's own seconds in ``model``: its one fit ahead of AutoGluon (``fe_fit_s``) and each bag fold model's
     transform of the test rows (``fe_transform_s``, the mean over the fold models, timed here from the rows as
     AutoGluon hands them to the model: :meth:`TabularPredictor.transform_features`, then the model's own preprocessing
-    ahead of its feature generators, such as LightGBM's renaming of columns with spaces or JSON characters)."""
+    ahead of its feature generators, such as LightGBM's renaming of columns with spaces or JSON characters). A bag
+    refitted into one model on all training rows (module docstring) counts that one model's transform."""
     rows = predictor.transform_features(X_test)
     fits, transforms = set(), []
-    for child in fold_models(predictor, model):
+    children = fold_models(predictor, model)
+    for child in children:
         fe = child._model_specific_feature_generators
         if not isinstance(fe, FeatureEngineerStage) or fe.fold is None:
             raise ValueError(f"{model}'s fold model {child.name} ran no parleml-fe")
-        if fe.fold < 0:
+        # The one model of a bag refitted on all training rows (a model's own refit_folds, as TabPFN's) has no
+        # validation of its own: it reads the training rows' attributes as parleml-fe's fit made them.
+        if fe.fold < 0 and not (fe.all_rows and len(children) == 1):
             raise ValueError(f"{model}'s fold model {child.name} read the parts fitted on all training rows, not its "
                              "own bag fold's: its validation would read values fitted on its own labels")
         fits.add(_ahead(fe.ahead).fit_s)

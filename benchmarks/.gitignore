@@ -2,3 +2,5 @@
 .fits/
 # The TabArena files a run downloads when its --cache points here: data, never published.
 .cache/
+# AutoGluon's own working folder, when a fit is started outside the harness's folders.
+AutogluonModels/

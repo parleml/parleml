@@ -3,8 +3,9 @@
 structured codes, token lists, a URL, free text), each naming what its columns are, and tables with a group or
 time structure.
 
-A suite read by this loader says ``"loader": "roles"`` (``suites/roles5.json``, ``suites/text5.json``). Each entry
-is one of two sources:
+A suite read by this loader says ``"loader": "roles"`` (``suites/roles5.json``, ``suites/text5.json``,
+``suites/coords5.json``, whose tables declare no role and come from two sources, and ``suites/business2.json``). Each
+entry is one of four sources:
 
 ``"source": "url"``
     One or more files (``files``: ``sha256``, ``format`` ``csv``/``parquet``/``zip-csv``, a zip's ``member``), stacked
@@ -21,6 +22,14 @@ is one of two sources:
     public harness checks them (:func:`tabarena.files`): the target, task, metric and the curators' splits come from
     its own files. A group or time axis the curators declared (``group_on``, ``time_on``) is the table's structure.
     ``max_train_rows`` subsamples the training rows of each fold (seeded), never the test rows.
+``"source": "tabarena"``
+    A table of that mirror read exactly as a suite without roles reads it (:func:`tabarena.load`): the table's own
+    row order and the curators' random split, so a fit on it is the fit ``tabarena24`` makes of the same table. A
+    table the curators split by group or time is refused, and ``drop`` and ``times`` do not apply.
+``"source": "synthetic"``
+    A table this harness generates (:mod:`synthetic_tables`): its ``generator`` run with its ``rows`` and ``seed``,
+    checked against the digest of the generated table the entry pins (``sha256``). Nothing is downloaded. The rest is
+    read as a ``url`` entry's: ``target``, ``task``, ``metric``, ``drop``, ``roles`` and ``split``.
 
 Every file is downloaded once (or put by you) into its own folder under the benchmark cache
 (``role_tables/<table>/`` or the ``tabarena_hf/`` layout), checked against the suite's sha256, and read as data
@@ -34,43 +43,51 @@ integer column of dates, parsed here into datetimes, so both tools get dates).
 
 Both tools get the same frame, prepared as every suite's is (:func:`tabarena.prepare`): every string column as
 text, a missing value staying missing. ParleML reads the roles as settings (:func:`role_settings`), as a user who
-declares them in the Columns tab; AutoGluon gets the role columns raw, as strings, and applies its own type
-inference (its text n-grams on prose), with or without TabPrep. The structure column (a group key, the time a row
-is for) is never a feature: ParleML gets it for its fold scheme only (``engine.split_policy``), AutoGluon never
-sees it, and with ``scheme=False`` neither does ParleML. ``run.py`` and ``compare_fe.py`` compare the tables
-without a structure only: their arms share their bag folds, which a declared structure would take from them.
+declares them in the Columns tab; parleml-fe reads them as its ``Columns`` takes them (:func:`library_split`), a
+domain by the library's name of it (:data:`LIBRARY_DOMAINS`); AutoGluon gets the role columns raw, as strings, and
+applies its own type inference (its text n-grams on prose), with or without TabPrep. The structure column (a group
+key, the time a row is for) is never a feature: ParleML gets it for its fold scheme only (``engine.split_policy``),
+AutoGluon never sees it, and with ``scheme=False`` neither does ParleML. ``run.py`` and ``compare_fe.py`` compare the
+tables without a structure only: their arms share their bag folds, which a declared structure would take from them.
 """
 from __future__ import annotations
 
 import io
+import json
 import sys
 import zipfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+import synthetic_tables
 import tabarena
 from tabarena import Split
 
-__all__ = ["LIBRARY_ROLES", "ROLES", "Loaded", "declares_roles", "files", "library_split", "load", "role_settings"]
+__all__ = ["LIBRARY_DOMAINS", "LIBRARY_ROLES", "ROLES", "Loaded", "declares_roles", "files", "installed_roles",
+           "library_split", "load", "role_settings"]
 
 #: The roles a suite entry can declare, each a source of ParleML's attributes that ``undeclare`` can turn back into a
 #: plain category.
 ROLES = ("text", "tokens", "weighted_tokens", "codes", "messy", "domains")
-#: The roles parleml-fe's own ``Columns`` takes. ``domains`` are readers of ParleML's engine (a URL, an email
-#: address), which the library does not have: for it such a column is a category.
-LIBRARY_ROLES = ("text", "tokens", "weighted_tokens", "codes", "messy")
+#: The domains of a suite entry (``{kind: [columns]}``, in ParleML's names of them) by the name parleml-fe's
+#: ``Columns`` gives the same domain. A column of a kind the library does not read is a category for it.
+LIBRARY_DOMAINS = {"email": "email", "url": "url", "ip": "ip", "creditcard": "card", "iban": "iban", "vat": "vat",
+                   "zip": "postal_code", "useragent": "user_agent", "phone": "phone"}
+#: The roles parleml-fe's own ``Columns`` takes: the string roles, and each domain of :data:`LIBRARY_DOMAINS`.
+LIBRARY_ROLES = ("text", "tokens", "weighted_tokens", "codes", "messy", *LIBRARY_DOMAINS.values())
 #: What a fold of a structured table tests on, by its structure.
 _TEST_KIND = {"group": "unseen groups", "time": "a later period", None: "random rows"}
 
 
-def declares_roles(suite: Mapping[str, Any]) -> bool:
-    """Whether ``suite`` is read by this loader."""
-    return suite.get("loader") == "roles"
+def declares_roles(suite: Mapping[str, Any], entry: Mapping[str, Any] | None = None) -> bool:
+    """Whether ``suite`` is read by this loader; for ``entry`` of a set of suites (:mod:`suite_sets`), whether the
+    entry's own suite is."""
+    return (entry["loader"] if entry is not None and "loader" in entry else suite.get("loader")) == "roles"
 
 
 @dataclass(frozen=True)
@@ -93,19 +110,38 @@ class Loaded:
         return replace(self.split, frame=self.split.frame.drop(columns=drop)) if drop else self.split
 
 
-def library_split(loaded: Loaded) -> Split:
+def library_split(loaded: Loaded, takes: frozenset[str] | None = None) -> Split:
     """The split of a table with roles for the comparison of parleml-fe with TabPrep (``compare_fe.py``): the frame
-    every arm reads, carrying the roles parleml-fe's ``Columns`` takes (:data:`LIBRARY_ROLES`). A column of a domain
-    role (a reader of ParleML's engine) is a plain category for the library. A table with a group or time structure
-    is refused: the arms share their bag folds."""
+    every arm reads, carrying the roles parleml-fe's ``Columns`` takes (:data:`LIBRARY_ROLES`), each declared domain
+    by the library's name of it (:data:`LIBRARY_DOMAINS`); a column of a domain the library does not read, or the
+    installed release has no role for (``takes``, by default :func:`installed_roles`), is a plain category for it and
+    is named in ``as_categories``. A table with a group or time structure is refused: the arms share their bag folds."""
     if loaded.structure:
         raise SystemExit(f"{loaded.split.name}: a table with a group or time structure is not part of this "
                          "comparison")
     split = loaded.for_autogluon()
-    roles = {role: (dict(value) if isinstance(value, Mapping) else list(value))
-             for role, value in loaded.roles.items() if role in LIBRARY_ROLES and value}
-    domains = _columns(loaded.roles.get("domains"))
-    return replace(split, categorical=[*split.categorical, *domains], roles=roles)
+    takes = installed_roles() if takes is None else takes
+    roles: dict[str, Any] = {role: (dict(value) if isinstance(value, Mapping) else list(value))
+                             for role, value in loaded.roles.items() if role in LIBRARY_ROLES and value}
+    as_categories: dict[str, list[str]] = {}
+    for kind, columns in (loaded.roles.get("domains") or {}).items():
+        if kind in LIBRARY_DOMAINS and LIBRARY_DOMAINS[kind] in takes:
+            roles.setdefault(LIBRARY_DOMAINS[kind], []).extend(columns)
+        else:
+            as_categories.setdefault(kind, []).extend(columns)
+    unread = [c for columns in as_categories.values() for c in columns]
+    return replace(split, categorical=[*split.categorical, *unread], roles=roles, as_categories=as_categories)
+
+
+def installed_roles() -> frozenset[str]:
+    """The roles the installed parleml-fe's ``Columns`` takes; every role of :data:`LIBRARY_ROLES` when parleml-fe is
+    not installed (a run of ParleML's arms alone). A release older than the domains has none of them: the harness
+    then hands their columns over as categories (:func:`library_split`), and the record says so."""
+    try:
+        from parleml_fe import Columns
+    except ImportError:
+        return frozenset(LIBRARY_ROLES)
+    return frozenset(f.name for f in fields(Columns))
 
 
 def role_settings(roles: Mapping[str, Any], structure: Mapping[str, str]) -> dict[str, Any]:
@@ -141,6 +177,8 @@ def role_settings(roles: Mapping[str, Any], structure: Mapping[str, str]) -> dic
     return out
 
 
+#: The sources that are a table of the TabArena mirror.
+_MIRROR = ("tabarena_hf", "tabarena")
 #: The tables whose terms this process has printed.
 _TERMS_SHOWN: set[str] = set()
 
@@ -172,12 +210,14 @@ def _fetched(entry: Mapping[str, Any], f: Mapping[str, Any], folder: Path) -> Pa
 def files(entry: Mapping[str, Any], cache: Path) -> dict[str, Path]:
     """The entry's files in their own folder under ``cache``, checked against the suite's sha256 digests: by URL (a
     public file, downloaded once) or by name (a file its user fetched, :func:`_fetched`) for a ``url`` entry, by
-    :func:`tabarena.files`' keys for a ``tabarena_hf`` one. An entry's ``terms`` are printed the first time."""
+    :func:`tabarena.files`' keys for a table of the mirror. An entry's ``terms`` are printed the first time."""
     if entry.get("terms") and entry["name"] not in _TERMS_SHOWN:
         _TERMS_SHOWN.add(entry["name"])
         print(f"{entry['name']}: {entry['terms']}", file=sys.stderr, flush=True)
-    if entry["source"] == "tabarena_hf":
+    if entry["source"] in _MIRROR:
         return tabarena.files(entry, cache)
+    if entry["source"] == "synthetic":
+        return {}                                       # generated by this harness: nothing to download
     folder = cache / "role_tables" / entry["name"]
     out = {}
     for f in entry["files"]:
@@ -246,9 +286,11 @@ def load(entry: Mapping[str, Any], fold: int, cache: Path, *, repeat: int = 0, u
     roles = {k: v for k, v in (entry.get("roles") or {}).items()}
     structure: dict[str, str] = {}
     notes: dict[str, Any] = {"source": entry["source"]}
-    if entry["source"] == "tabarena_hf":
-        import json
-
+    plain = tabarena.load(entry, fold, cache, repeat=repeat) if entry["source"] == "tabarena" else None
+    if plain is not None:
+        target, problem, metric = plain.target, plain.task, plain.metric
+        train_idx, test_idx = plain.train_idx, plain.test_idx
+    elif entry["source"] == "tabarena_hf":
         task = json.loads(local["task"].read_text(encoding="utf-8"))
         if task.get("group_time_on"):
             raise SystemExit(f"{entry['name']}: a group-and-time split is not supported")
@@ -271,7 +313,7 @@ def load(entry: Mapping[str, Any], fold: int, cache: Path, *, repeat: int = 0, u
     else:
         target, problem, metric = entry["target"], entry["task"], entry["metric"]
         declared = dict(entry.get("dtypes") or {})
-        raw = _read(entry, local)
+        raw = synthetic_tables.generate(entry) if entry["source"] == "synthetic" else _read(entry, local)
         raw = raw.iloc[_sample(len(raw), entry.get("max_rows"), entry.get("sample_seed", 0))].reset_index(drop=True)
         spec = entry["split"]
         held = _outer_folds(raw[target].astype(str) if problem != "regression" else raw[target], problem,
@@ -280,10 +322,13 @@ def load(entry: Mapping[str, Any], fold: int, cache: Path, *, repeat: int = 0, u
             raise SystemExit(f"{entry['name']}: the split has folds 0..{len(held) - 1}, not {fold}")
         test_idx = np.sort(held[fold])
         train_idx = np.setdiff1d(np.arange(len(raw)), test_idx)
-    raw = raw.drop(columns=[c for c in entry.get("drop", ()) if c in raw.columns])
-    raw = _times(raw, roles.get("times") or {})
     keys = list(structure.values())
-    frame, (numeric, categorical, dates) = tabarena.prepare(raw.drop(columns=keys), target, problem, declared)
+    if plain is not None:
+        frame, numeric, categorical, dates = plain.frame, plain.numeric, plain.categorical, plain.dates
+    else:
+        raw = raw.drop(columns=[c for c in entry.get("drop", ()) if c in raw.columns])
+        raw = _times(raw, roles.get("times") or {})
+        frame, (numeric, categorical, dates) = tabarena.prepare(raw.drop(columns=keys), target, problem, declared)
     if structure:
         notes.update(_structure_notes(raw, structure, train_idx, test_idx))
     notes["test_kind"] = _TEST_KIND[next(iter(structure), None)]
@@ -339,7 +384,6 @@ def _where(argv: Sequence[str]) -> int:
     """``python role_tables.py <suite> <table> [--cache DIR]``: where the table's files belong under the cache, and
     the sha256 of those that are there (what an entry pins)."""
     import argparse
-    import json
 
     parser = argparse.ArgumentParser(description="Where a table's files belong, and the sha256 of those there.")
     parser.add_argument("suite")
@@ -350,8 +394,12 @@ def _where(argv: Sequence[str]) -> int:
     if args.table not in entries:
         raise SystemExit(f"{args.suite} has no table {args.table!r}; it has {', '.join(entries)}")
     entry = entries[args.table]
-    if entry["source"] != "url":
+    if entry["source"] in _MIRROR:
         raise SystemExit(f"{args.table} is read from the TabArena mirror: python run.py downloads it")
+    if entry["source"] == "synthetic":
+        print(f"{args.table} is generated by synthetic_tables.py ({entry['generator']}, {entry['rows']:,} rows, seed "
+              f"{entry['seed']}): nothing to download; the suite pins the generated table's sha256 {entry['sha256']}")
+        return 0
     folder = Path(args.cache) / "role_tables" / entry["name"]
     for f in entry["files"]:
         path = folder / (f["local"] if "local" in f else f["url"].rsplit("/", 1)[1])

@@ -1,0 +1,238 @@
+{
+ "arm": "alone",
+ "dataset": "airfoil_self_noise",
+ "time_limit": 3600,
+ "training_s": 3600.0,
+ "fit_s": 3633.1,
+ "cpus": 8,
+ "versions": {
+  "autogluon.tabular": "1.6.3"
+ },
+ "planning_s": null,
+ "models": 24,
+ "fit_seconds_summed": 2351.9,
+ "by_level": {
+  "1": 8,
+  "2": 15,
+  "3": 1
+ },
+ "best": "WeightedEnsemble_L3",
+ "test_scores_error": null,
+ "final_test": {
+  "metric": "rmse",
+  "value": 1.7269499247431104
+ },
+ "weights": {
+  "WeightedEnsemble_L2": {
+   "LightGBMXT_BAG_L1": 0.04,
+   "LightGBM_BAG_L1": 0.4,
+   "CatBoost_BAG_L1": 0.16,
+   "XGBoost_BAG_L1": 0.08,
+   "NeuralNetTorch_BAG_L1": 0.32
+  },
+  "WeightedEnsemble_L3": {
+   "ExtraTreesMSE_BAG_L1": 0.0455,
+   "RandomForestMSE_BAG_L2": 0.1364,
+   "ExtraTreesMSE_BAG_L2": 0.0455,
+   "NeuralNetFastAI_BAG_L2": 0.0909,
+   "NeuralNetTorch_BAG_L2": 0.0455,
+   "CatBoost_r177_BAG_L2": 0.0909,
+   "NeuralNetTorch_r79_BAG_L2": 0.2727,
+   "NeuralNetFastAI_r191_BAG_L2": 0.2727
+  }
+ },
+ "board": [
+  {
+   "model": "LightGBMXT_BAG_L1",
+   "level": 1,
+   "fit_s": 71.01,
+   "order": 1,
+   "val": -1.661767111301664,
+   "test": -1.8842076065152606
+  },
+  {
+   "model": "LightGBM_BAG_L1",
+   "level": 1,
+   "fit_s": 50.61,
+   "order": 2,
+   "val": -1.5662766222777817,
+   "test": -1.7997904515551821
+  },
+  {
+   "model": "RandomForestMSE_BAG_L1",
+   "level": 1,
+   "fit_s": 1.59,
+   "order": 3,
+   "val": -1.848135321735822,
+   "test": -2.1880413284599736
+  },
+  {
+   "model": "CatBoost_BAG_L1",
+   "level": 1,
+   "fit_s": 1308.3,
+   "order": 4,
+   "val": -1.6064483153127078,
+   "test": -1.8099008895953297
+  },
+  {
+   "model": "ExtraTreesMSE_BAG_L1",
+   "level": 1,
+   "fit_s": 2.03,
+   "order": 5,
+   "val": -1.7917688419687547,
+   "test": -2.1338522049372197
+  },
+  {
+   "model": "NeuralNetFastAI_BAG_L1",
+   "level": 1,
+   "fit_s": 158.27,
+   "order": 6,
+   "val": -2.3164952694943812,
+   "test": -2.5522226560386962
+  },
+  {
+   "model": "XGBoost_BAG_L1",
+   "level": 1,
+   "fit_s": 34.47,
+   "order": 7,
+   "val": -1.6994007319738114,
+   "test": -1.9320798048216905
+  },
+  {
+   "model": "NeuralNetTorch_BAG_L1",
+   "level": 1,
+   "fit_s": 63.12,
+   "order": 8,
+   "val": -1.7374878591579728,
+   "test": -2.0508923720064125
+  },
+  {
+   "model": "WeightedEnsemble_L2",
+   "level": 2,
+   "fit_s": 0.1,
+   "order": 9,
+   "val": -1.4219020026409934,
+   "test": -1.7770282772817996
+  },
+  {
+   "model": "LightGBMXT_BAG_L2",
+   "level": 2,
+   "fit_s": 7.2,
+   "order": 10,
+   "val": -1.4798411238214262,
+   "test": -1.7737503691440613
+  },
+  {
+   "model": "LightGBM_BAG_L2",
+   "level": 2,
+   "fit_s": 15.08,
+   "order": 11,
+   "val": -1.5375373358665279,
+   "test": -1.7879933617985448
+  },
+  {
+   "model": "RandomForestMSE_BAG_L2",
+   "level": 2,
+   "fit_s": 2.73,
+   "order": 12,
+   "val": -1.4955531356039637,
+   "test": -1.7211196479834852
+  },
+  {
+   "model": "CatBoost_BAG_L2",
+   "level": 2,
+   "fit_s": 198.9,
+   "order": 13,
+   "val": -1.4791006342364876,
+   "test": -1.739999206539526
+  },
+  {
+   "model": "ExtraTreesMSE_BAG_L2",
+   "level": 2,
+   "fit_s": 1.17,
+   "order": 14,
+   "val": -1.4676637102765062,
+   "test": -1.7083288654889404
+  },
+  {
+   "model": "NeuralNetFastAI_BAG_L2",
+   "level": 2,
+   "fit_s": 45.49,
+   "order": 15,
+   "val": -1.4727522126458306,
+   "test": -1.7290065608764833
+  },
+  {
+   "model": "XGBoost_BAG_L2",
+   "level": 2,
+   "fit_s": 13.22,
+   "order": 16,
+   "val": -1.5581473142500673,
+   "test": -1.8063440521602874
+  },
+  {
+   "model": "NeuralNetTorch_BAG_L2",
+   "level": 2,
+   "fit_s": 38.38,
+   "order": 17,
+   "val": -1.5052903114459033,
+   "test": -1.7986256206931477
+  },
+  {
+   "model": "LightGBMLarge_BAG_L2",
+   "level": 2,
+   "fit_s": 15.1,
+   "order": 18,
+   "val": -1.6361075481734026,
+   "test": -1.734297472043647
+  },
+  {
+   "model": "CatBoost_r177_BAG_L2",
+   "level": 2,
+   "fit_s": 137.49,
+   "order": 19,
+   "val": -1.4776425219394205,
+   "test": -1.7501315016248842
+  },
+  {
+   "model": "NeuralNetTorch_r79_BAG_L2",
+   "level": 2,
+   "fit_s": 71.53,
+   "order": 20,
+   "val": -1.4864057276935203,
+   "test": -1.7913889759366757
+  },
+  {
+   "model": "LightGBM_r131_BAG_L2",
+   "level": 2,
+   "fit_s": 16.91,
+   "order": 21,
+   "val": -1.5368459467296511,
+   "test": -1.7792679308022732
+  },
+  {
+   "model": "NeuralNetFastAI_r191_BAG_L2",
+   "level": 2,
+   "fit_s": 38.75,
+   "order": 22,
+   "val": -1.4739584786423319,
+   "test": -1.726010913044287
+  },
+  {
+   "model": "CatBoost_r9_BAG_L2",
+   "level": 2,
+   "fit_s": 60.37,
+   "order": 23,
+   "val": -1.5469348906903413,
+   "test": -1.8453672743837453
+  },
+  {
+   "model": "WeightedEnsemble_L3",
+   "level": 3,
+   "fit_s": 0.04,
+   "order": 24,
+   "val": -1.4167839833246647,
+   "test": -1.7269499247431104
+  }
+ ]
+}

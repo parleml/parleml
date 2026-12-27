@@ -1,0 +1,720 @@
+{
+  "name": "rulecosi_uci",
+  "description": "Tables of the RuleCOSI+ article (Obregon and Jung, Information Fusion 2023) that OpenML serves, each read as one class against the rest. Row counts are OpenML's; the article's counts after its own cleaning are kept beside them. Run as the article's own ground: three of the models the article used (scikit-learn's gradient boosting, LightGBM, XGBoost), and the list that decides every row.",
+  "run": {
+    "families": [
+      "gradient_boosting",
+      "lightgbm",
+      "xgboost"
+    ],
+    "sizes": [
+      "small"
+    ],
+    "checks": [
+      "main"
+    ],
+    "folds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "datasets": [
+    {
+      "name": "australian",
+      "openml_id": 40981,
+      "openml_name": "Australian",
+      "target": "A15",
+      "positive": [
+        "1"
+      ],
+      "rows": 690,
+      "article_rows": 690,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "bands",
+      "openml_id": 6332,
+      "openml_name": "cylinder-bands",
+      "target": "band_type",
+      "positive": [
+        "band"
+      ],
+      "rows": 540,
+      "article_rows": 365,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "OpenML keeps all 540 rows of the UCI table, 263 of them with a missing value; the article's 365 rows come from its own cleaning."
+    },
+    {
+      "name": "banknote",
+      "openml_id": 1462,
+      "openml_name": "banknote-authentication",
+      "target": "Class",
+      "positive": [
+        "1"
+      ],
+      "rows": 1372,
+      "article_rows": 1372,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "UCI does not name its two codes; label 1 (UCI class 0) is the usual reading of genuine and is the larger class here (762 of 1,372, against the article calling it the minority)."
+    },
+    {
+      "name": "biodeg",
+      "openml_id": 1494,
+      "openml_name": "qsar-biodeg",
+      "target": "Class",
+      "positive": [
+        "2"
+      ],
+      "rows": 1055,
+      "article_rows": 1055,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "Label 2 is ready biodegradable (356 rows)."
+    },
+    {
+      "name": "cardiotcg",
+      "openml_id": 1560,
+      "openml_name": "cardiotocography",
+      "target": "Class",
+      "positive": [
+        "2",
+        "3"
+      ],
+      "rows": 2126,
+      "article_rows": 2126,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "The three-class NSP version, positive = suspect or pathologic (presence of an abnormal trace). The columns V26 to V35 are the ten FHR-pattern class indicators of the UCI file, which give the answer away, and are dropped.",
+      "drop": [
+        "V26",
+        "V27",
+        "V28",
+        "V29",
+        "V30",
+        "V31",
+        "V32",
+        "V33",
+        "V34",
+        "V35"
+      ]
+    },
+    {
+      "name": "divorce",
+      "openml_id": 46756,
+      "openml_name": "divorce_prediction",
+      "target": "Divorce",
+      "positive": [
+        "1"
+      ],
+      "rows": 170,
+      "article_rows": 170,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "A Kaggle copy of the UCI Divorce Predictors table; label 1 is divorced (84 of 170)."
+    },
+    {
+      "name": "ecoli1",
+      "openml_id": 39,
+      "openml_name": "ecoli",
+      "target": "class",
+      "positive": [
+        "im"
+      ],
+      "rows": 336,
+      "article_rows": 336,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "ecoli2",
+      "openml_id": 39,
+      "openml_name": "ecoli",
+      "target": "class",
+      "positive": [
+        "pp"
+      ],
+      "rows": 336,
+      "article_rows": 336,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "ecoli3",
+      "openml_id": 39,
+      "openml_name": "ecoli",
+      "target": "class",
+      "positive": [
+        "imU"
+      ],
+      "rows": 336,
+      "article_rows": 336,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "glass",
+      "openml_id": 41,
+      "openml_name": "glass",
+      "target": "Type",
+      "positive": [
+        "containers",
+        "tableware",
+        "headlamps"
+      ],
+      "rows": 214,
+      "article_rows": 214,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "Non-window glass is the union of the three non-window types (51 rows)."
+    },
+    {
+      "name": "glass0",
+      "openml_id": 41,
+      "openml_name": "glass",
+      "target": "Type",
+      "positive": [
+        "build wind float"
+      ],
+      "rows": 214,
+      "article_rows": 214,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "glass1",
+      "openml_id": 41,
+      "openml_name": "glass",
+      "target": "Type",
+      "positive": [
+        "build wind non-float"
+      ],
+      "rows": 214,
+      "article_rows": 214,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "glass6",
+      "openml_id": 41,
+      "openml_name": "glass",
+      "target": "Type",
+      "positive": [
+        "headlamps"
+      ],
+      "rows": 214,
+      "article_rows": 214,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "haberman",
+      "openml_id": 43,
+      "openml_name": "haberman",
+      "target": "Survival_status",
+      "positive": [
+        "1"
+      ],
+      "rows": 306,
+      "article_rows": 303,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "OpenML has 306 rows (17 repeated); label 1 is survived five years or longer, which is the larger class (225 of 306) although the article lists it as the minority."
+    },
+    {
+      "name": "heart",
+      "openml_id": 53,
+      "openml_name": "heart-statlog",
+      "target": "class",
+      "positive": [
+        "absent"
+      ],
+      "rows": 270,
+      "article_rows": 270,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "Absence is the larger class here (150 of 270) although the article lists it as the minority."
+    },
+    {
+      "name": "ionosphere",
+      "openml_id": 59,
+      "openml_name": "ionosphere",
+      "target": "class",
+      "positive": [
+        "b"
+      ],
+      "rows": 351,
+      "article_rows": 351,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "maintenance",
+      "openml_id": 42890,
+      "openml_name": "AI4I2020",
+      "target": "Machine failure",
+      "positive": [
+        "1"
+      ],
+      "rows": 10000,
+      "article_rows": 10000,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "OpenML sets no default target; the target is Machine failure. The columns TWF, HDF, PWF, OSF and RNF are the failure modes that make it up and are dropped, as are the row ids UDI and Product ID.",
+      "drop": [
+        "UDI",
+        "Product ID",
+        "TWF",
+        "HDF",
+        "PWF",
+        "OSF",
+        "RNF"
+      ]
+    },
+    {
+      "name": "mammographic",
+      "openml_id": 43343,
+      "openml_name": "Mammographic-Mass-Data-Set",
+      "target": "Severity",
+      "positive": [
+        "0"
+      ],
+      "rows": 830,
+      "article_rows": 830,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "This upload is the article's 830-row cleaned table with no default target; label 0 is benign, the larger class here (427 of 830) although the article lists it as the minority."
+    },
+    {
+      "name": "new-thyroid1",
+      "openml_id": 40682,
+      "openml_name": "thyroid-new",
+      "target": "class",
+      "positive": [
+        "2"
+      ],
+      "rows": 215,
+      "article_rows": 215,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "Label 2 is hyperthyroid (35 rows)."
+    },
+    {
+      "name": "new-thyroid2",
+      "openml_id": 40682,
+      "openml_name": "thyroid-new",
+      "target": "class",
+      "positive": [
+        "3"
+      ],
+      "rows": 215,
+      "article_rows": 215,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "Label 3 is hypothyroid (30 rows)."
+    },
+    {
+      "name": "pageblocks",
+      "openml_id": 30,
+      "openml_name": "page-blocks",
+      "target": "class",
+      "positive": [
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "rows": 5473,
+      "article_rows": 5472,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "Read as KEEL page-blocks0: every non-text block (classes 2 to 5, 560 rows) against text; the article's class names do not match UCI's, and OpenML has 5,473 rows."
+    },
+    {
+      "name": "pima",
+      "openml_id": 37,
+      "openml_name": "diabetes",
+      "target": "class",
+      "positive": [
+        "tested_positive"
+      ],
+      "rows": 768,
+      "article_rows": 768,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "segment0",
+      "openml_id": 36,
+      "openml_name": "segment",
+      "target": "class",
+      "positive": [
+        "brickface"
+      ],
+      "rows": 2310,
+      "article_rows": 2308,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "OpenML has the full 2,310 rows."
+    },
+    {
+      "name": "tic-tac-toe",
+      "openml_id": 50,
+      "openml_name": "tic-tac-toe",
+      "target": "Class",
+      "positive": [
+        "positive"
+      ],
+      "rows": 958,
+      "article_rows": 958,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "Positive is the larger class (626 of 958) although the article lists it as the minority."
+    },
+    {
+      "name": "vehicle2",
+      "openml_id": 54,
+      "openml_name": "vehicle",
+      "target": "Class",
+      "positive": [
+        "bus"
+      ],
+      "rows": 846,
+      "article_rows": 846,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "vehicle3",
+      "openml_id": 54,
+      "openml_name": "vehicle",
+      "target": "Class",
+      "positive": [
+        "opel"
+      ],
+      "rows": 846,
+      "article_rows": 846,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "wisconsin",
+      "openml_id": 15,
+      "openml_name": "breast-w",
+      "target": "Class",
+      "positive": [
+        "malignant"
+      ],
+      "rows": 699,
+      "article_rows": 683,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": "OpenML has all 699 rows, 16 with a missing value."
+    },
+    {
+      "name": "yeast1",
+      "openml_id": 181,
+      "openml_name": "yeast",
+      "target": "class_protein_localization",
+      "positive": [
+        "NUC"
+      ],
+      "rows": 1484,
+      "article_rows": 1484,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    },
+    {
+      "name": "yeast3",
+      "openml_id": 181,
+      "openml_name": "yeast",
+      "target": "class_protein_localization",
+      "positive": [
+        "ME3"
+      ],
+      "rows": 1484,
+      "article_rows": 1484,
+      "split": {
+        "held_out": 0.33,
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "choosing_share": 0
+      },
+      "note": ""
+    }
+  ]
+}

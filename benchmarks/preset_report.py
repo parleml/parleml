@@ -6,9 +6,12 @@
 
 One line per table and split that both arms of ``compare_preset.py`` fitted: each arm's score on the held-out rows,
 how much lower ParleML's error is than AutoGluon's (``1 - AUC``, the log-loss or the RMSE), the range of that
-reduction, the share of each shipped blend's weight on tree models, the seconds AutoGluon's training had in each
-arm, the seconds of ParleML's planning before it, the seconds of each whole fit, the models each trained and the
-seconds each takes to predict the held-out rows.
+reduction, the share of each shipped blend's weight on tree models, the seconds AutoGluon's training was given in
+each arm (its time budget, not the time it used), the seconds of ParleML's planning before it, the seconds of each
+whole fit, the models each trained and the seconds each takes to predict the held-out rows. A split where an arm
+failed or has no fit is listed under the table, with the type of each failure, and is not in the table or the counts
+(:func:`incomplete`). A fit that succeeded only after failed attempts is in the table and listed under it with the
+count of those attempts (:func:`retried`).
 
 The range is the 2.5% to 97.5% span of the reduction over :data:`RESAMPLES` resamples of the held-out rows, drawn with
 replacement, the same draw for both arms (a draw that misses a class is drawn again). It holds the two fits as they
@@ -32,13 +35,13 @@ from recording import split_label
 from reporting import Record, by_dataset, markdown, read, runs, same_libraries
 from scoring import error, metric
 
-__all__ = ["FIELDS", "RESAMPLES", "line", "main", "reduction_range", "render", "verdict"]
+__all__ = ["FIELDS", "RESAMPLES", "incomplete", "line", "main", "reduction_range", "render", "retried", "verdict"]
 
 #: The resamples of the held-out rows behind each range, and the seed they are drawn with.
 RESAMPLES = 2000
 SEED = 0
 TITLES = {"autogluon": "AutoGluon alone", "parleml": "ParleML's AutoGluon template"}
-#: The columns of ``--csv``, one line per table and split.
+#: The columns of ``--csv``, one line per table and split (``train_s_*``: the seconds AutoGluon's training was given).
 FIELDS = ("dataset", "metric", "rows_train", "rows_test", "columns", "alone", "parleml", "lower_error_pct",
           "low_pct", "high_pct", "tree_weight_pct", "tree_weight_alone_pct", "train_s_alone", "train_s_parleml",
           "planning_s", "fit_s_alone", "fit_s_parleml", "models_alone", "models_parleml", "predict_s_alone",
@@ -84,6 +87,31 @@ def table(records: Sequence[Record]) -> list[dict[str, Any]]:
                 continue
             lines.append({**line(alone, ours), "split": split_label(split)})
     return lines
+
+
+def incomplete(records: Sequence[Record]) -> list[str]:
+    """The splits :func:`table` leaves out, each with what each arm lacks there: ``"<dataset> fold 0: ParleML's
+    AutoGluon template failed (MemoryError)"``, or ``"... AutoGluon alone not fitted"``."""
+    said = []
+    for dataset, fits in by_dataset(records).items():
+        for split in sorted({split for split, _ in fits}):
+            lacks = []
+            for arm, title in TITLES.items():
+                fitted = fits.get((split, arm))
+                if fitted is None:
+                    lacks.append(f"{title} not fitted")
+                elif "error" in fitted:
+                    lacks.append(f"{title} failed ({fitted['error']})")
+            if lacks:
+                said.append(f"{dataset} {split_label(split)}: {'; '.join(lacks)}")
+    return said
+
+
+def retried(records: Sequence[Record]) -> list[str]:
+    """The fits that succeeded after failed attempts (``--retry-failed``), each with how many attempts failed."""
+    return [f"{r['dataset']} {split_label((r['repeat'], r['fold']))}, {TITLES.get(r['arm'], r['arm'])}: "
+            f"{r['failed_attempts']} failed attempt(s) before"
+            for r in records if r.get("failed_attempts") and "error" not in r]
 
 
 def line(alone: Record, ours: Record) -> dict[str, Any]:
@@ -141,12 +169,14 @@ def verdict(low: float, high: float) -> str:
 
 
 def render(records: Sequence[Record], lines: Sequence[Mapping[str, Any]]) -> str:
-    """The report: the table, the count of splits in each verdict and the runs that made the numbers."""
+    """The report: the table, the count of splits in each verdict, the splits left out (:func:`incomplete`), the
+    fits retried (:func:`retried`) and the runs that made the numbers."""
+    left_out, again = incomplete(records), retried(records)
     if not lines:
-        raise SystemExit("no split has a fit of both arms")
+        raise SystemExit("no split has a fit of both arms" + "".join(f"\n  {said}" for said in left_out))
     preset = next(iter(records))["roster"]
     head = ["Dataset", "Split", "Metric", "AutoGluon alone", "ParleML", "Lower error", "Range", "Verdict",
-            "Tree weight (alone → ParleML)", "Training s (alone → ParleML)", "Planning s",
+            "Tree weight (alone → ParleML)", "Training budget s (alone → ParleML)", "Planning s",
             "Fit s (alone → ParleML)", "Models (alone → ParleML)", "Predict s (alone → ParleML)"]
     rows, counts = [], {"ahead": 0, "level": 0, "behind": 0}
     for entry in lines:
@@ -160,14 +190,21 @@ def render(records: Sequence[Record], lines: Sequence[Mapping[str, Any]]) -> str
                      f"{entry['models_alone']} → {entry['models_parleml']}",
                      f"{entry['predict_s_alone']} → {entry['predict_s_parleml']}"])
     summary = ", ".join(f"{name} on {count}" for name, count in counts.items())
-    return "\n\n".join([
+    parts = [
         f"## ParleML's feature engineering in front of AutoGluon's {preset} preset",
         markdown(head, rows),
         f"ParleML's template over {len(lines)} split(s): {summary}. A range is the 2.5% to 97.5% span of the "
         f"reduction over {RESAMPLES:,} resamples of the held-out rows; ahead means the whole range is above zero, "
-        "behind that it is below zero.",
-        runs(records, list(TITLES), TITLES),
-    ])
+        "behind that it is below zero. A training budget is the seconds AutoGluon's training was given, not the "
+        "seconds it used.",
+    ]
+    if left_out:
+        parts.append(f"{len(left_out)} split(s) where an arm failed or has no fit, not in the table or the "
+                     "counts:\n\n" + "\n".join(f"- {said}" for said in left_out))
+    if again:
+        parts.append("Fits that succeeded after failed attempts:\n\n" + "\n".join(f"- {said}" for said in again))
+    parts.append(runs(records, list(TITLES), TITLES))
+    return "\n\n".join(parts)
 
 
 if __name__ == "__main__":

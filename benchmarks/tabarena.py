@@ -27,7 +27,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-__all__ = ["DEFAULT_CACHE", "Split", "describe", "file_sha256", "files", "load", "prepare"]
+__all__ = ["DEFAULT_CACHE", "DownloadFailed", "Split", "describe", "file_sha256", "files", "load", "prepare"]
 
 #: Where the datasets are downloaded.
 DEFAULT_CACHE = Path.home() / ".cache" / "parleml-bench"
@@ -62,9 +62,13 @@ class Split:
     categorical: list[str]
     dates: list[str]
     #: What the columns no dtype describes are, in the words of parleml-fe's ``Columns`` (``text``, ``tokens``,
-    #: ``weighted_tokens``, ``codes``, ``messy``): a table of a suite with roles, for the comparison of parleml-fe
+    #: ``weighted_tokens``, ``codes``, ``messy`` and the domains, ``email``, ``postal_code`` ...): a table of a suite
+    #: with roles, for the comparison of parleml-fe
     #: with TabPrep (:func:`role_tables.library_split`). Empty for every other table and use.
     roles: dict[str, Any] = field(default_factory=dict)
+    #: The declared domains the installed parleml-fe has no role for, by ParleML's name of the domain: their columns
+    #: reach parleml-fe as plain categories (:func:`role_tables.library_split`). Empty when every domain is declared.
+    as_categories: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def train(self) -> pd.DataFrame:
@@ -144,6 +148,11 @@ def describe(split: Split) -> dict[str, Any]:
             "dates": len(split.dates)}
 
 
+class DownloadFailed(SystemExit):
+    """A table's file could not be downloaded, or is not the file the suite pins: the run stops with the message, as
+    for any other ``SystemExit``; a driver of several runs can tell it from the harness's other refusals."""
+
+
 def file_sha256(path: Path) -> str:
     """The sha256 of a file's bytes, as the suites pin it."""
     digest = hashlib.sha256()
@@ -154,15 +163,21 @@ def file_sha256(path: Path) -> str:
 
 
 def _download(url: str, dest: Path, *, sha256: str) -> Path:
-    """``url`` fetched once into the cache; a digest that does not match the suite's deletes the file and stops."""
+    """``url`` fetched once into the cache; a digest that does not match the suite's deletes the file and stops. Two
+    runs that want the same file at once (the parts of one run side by side, ``compare_fe.py --part``) fetch it once:
+    the second waits for the first, then reads its file."""
     if not dest.exists():
+        from filelock import FileLock
+
         dest.parent.mkdir(parents=True, exist_ok=True)
-        part = dest.with_name(dest.name + ".part")
-        _fetch(url, part)
-        part.replace(dest)
+        with FileLock(str(dest.with_name(dest.name + ".lock"))):
+            if not dest.exists():
+                part = dest.with_name(dest.name + ".part")
+                _fetch(url, part)
+                part.replace(dest)
     if file_sha256(dest) != sha256:
         dest.unlink()
-        raise SystemExit(f"{dest.name}: the sha256 does not match the suite's; the download was removed")
+        raise DownloadFailed(f"{dest.name}: the sha256 does not match the suite's; the download was removed")
     return dest
 
 
@@ -177,12 +192,12 @@ def _fetch(url: str, part: Path) -> None:
             return
         except urllib.error.HTTPError as exc:
             if exc.code != 429 and exc.code < 500:
-                raise SystemExit(f"{url}: {exc.code} {exc.reason}; the suite names a file the mirror does not "
-                                 "serve") from exc
+                raise DownloadFailed(f"{url}: {exc.code} {exc.reason}; the suite names a file the mirror does not "
+                                     "serve") from exc
             failed = exc
         except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError) as exc:
             failed = exc
         if attempt < DOWNLOAD_TRIES:
             time.sleep(RETRY_WAIT_S * 2 ** (attempt - 1))
-    raise SystemExit(f"{url}: the download failed {DOWNLOAD_TRIES} times (last: {failed}); run the same command "
-                     "again to resume, the fits already recorded are kept")
+    raise DownloadFailed(f"{url}: the download failed {DOWNLOAD_TRIES} times (last: {failed}); run the same command "
+                         "again to resume, the fits already recorded are kept")

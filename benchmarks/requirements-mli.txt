@@ -6,7 +6,7 @@
 # the run trains (the Explainable Boosting Machine and RuleFit). The tree drawings need Graphviz's `dot` on the path
 # (https://graphviz.org/download/), and the report's pictures kaleido.
 # Every run records the versions it had installed (results/<suite>/run.json).
-parleml-mli>=0.9.1,<0.10
+parleml-mli>=0.9.2,<0.10
 interpret-core>=0.7,<0.8
 imodels>=3.0,<4
 # imodels 3.0 cannot be imported with scikit-learn 1.10: it passes LogisticRegression a `penalty` argument that
@@ -14,3 +14,5 @@ imodels>=3.0,<4
 scikit-learn>=1.7,<1.10
 pyarrow>=23
 kaleido>=1.0
+# The lock that keeps two runs from downloading one table at once.
+filelock==4.0.4

@@ -18,9 +18,8 @@ count and time budget, and is scored on the same held-out rows:
 ``parleml``
     ParleML (``parleml-ml4``) as a user gets it: the Default template (``presets.default()``), feature engineering on,
     over the benchmark's models. The template trains one model per family, as the other arms do, on its own set of
-    attributes: before training, ParleML's feature engineering plans which attributes the model reads. The neural net
-    is the exception: in this arm it trains without ParleML's feature engineering, on the declared columns with
-    ParleML's basic and text attributes. The report lists any fit that shipped two models of one family.
+    attributes: before training, ParleML's feature engineering plans which attributes the model reads. The report
+    lists any fit that shipped two models of one family.
 
 Every arm hands back each trained model's own predictions (:attr:`Fitted.per_model`: AutoGluon's public
 ``predict_multi`` / ``predict_proba_multi``, ParleML's public ``predict_by_model``) and the model that stands for each
@@ -28,8 +27,7 @@ family (:func:`family_models`), so one run of the ``ensemble`` roster compares t
 family's model on its own.
 
 Each arm thus compares model against model: on a one-family roster the same family reads the declared columns
-(``autogluon``), TabPrep's attributes (``autogluon-prep``) or ParleML's (``parleml``; the neural net reads the
-declared columns with ParleML's basic and text attributes, without its feature engineering), and whatever combines
+(``autogluon``), TabPrep's attributes (``autogluon-prep``) or ParleML's (``parleml``), and whatever combines
 models on top is the same in every arm: AutoGluon's weighted ensemble (over one model a no-op), shipped as AutoGluon
 builds it.
 CatBoost, XGBoost, the forests, the linear model and the neural net train at the family's default settings in every
@@ -39,14 +37,19 @@ default LightGBM. So against ``autogluon`` the LightGBM comparison is product ag
 attributes together; against ``autogluon-prep`` the settings are equal and only the attributes differ.
 
 The comparison of parleml-fe with TabPrep (:mod:`compare_fe`) trains each one-family roster's model at AutoGluon's
-default hyperparameters in three of its arms: the ``autogluon`` arm's models on the raw columns, with TabPrep's feature
-generators inside them (:func:`with_tabprep`, LightGBM included: TabPrep contributes its generators only, not the Prep
-LightGBM's tuned settings) and reading parleml-fe fitted once ahead of them (:mod:`fe_stage`; the linear model and the
-neural net then read parleml-fe's output as it is, :data:`fe_stage.FORMED`). On LightGBM the same three run again
-with the Prep LightGBM's own settings (:func:`prep_lightgbm_settings`): on the raw columns, with TabPrep's generators
-(the Prep LightGBM as AutoGluon ships it, :func:`prep_lightgbm`) and with parleml-fe. It hands every arm one split of
-the training rows into bag folds (:func:`bag_folds`), so every arm's bag trains on the same folds. It needs parleml-fe,
-never ``parleml-ml4``: none of the functions it calls imports ParleML's engine or reads its metadata.
+default hyperparameters in three of its arms:
+
+* on the raw columns (the ``autogluon`` arm's models);
+* with TabPrep's feature generators inside them (:func:`with_tabprep`, LightGBM included: TabPrep contributes its
+  generators only, not the Prep LightGBM's tuned settings);
+* reading parleml-fe, fitted once ahead of them (:mod:`fe_stage`; the linear model and the neural net then read
+  parleml-fe's output as it is, :data:`fe_stage.FORMED`).
+
+On LightGBM the same three run again with the Prep LightGBM's own settings (:func:`prep_lightgbm_settings`): on the
+raw columns, with TabPrep's generators (the Prep LightGBM as AutoGluon ships it, :func:`prep_lightgbm`) and with
+parleml-fe. It hands every arm one split of the training rows into bag folds (:func:`bag_folds`), so every arm's bag
+trains on the same folds. It needs parleml-fe, never ``parleml-ml4``: none of the functions it calls imports ParleML's
+engine or reads its metadata.
 
 Held equal (:func:`autogluon_settings`, :func:`parleml_settings`; for ParleML they replace the Default template's):
 one bag set of :data:`BAG_FOLDS` folds, no stack layer, no refit on all rows, no post-fit calibration (so the arms
@@ -71,6 +74,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from recording import installed
 from tabarena import Split
 
 if TYPE_CHECKING:
@@ -95,7 +99,9 @@ FOLD_COLUMN = "__bag_fold__"
 #: told other arms.
 ARMS = ("autogluon", "autogluon-prep", "parleml")
 #: The first ParleML release (``parleml-ml4``, and ``parleml-fe`` for :mod:`compare_fe`) this harness runs, and the
-#: first it does not: ``requirements.txt`` and ``requirements-fe.txt`` ask for the same range.
+#: first it does not: ``requirements.txt`` and ``requirements-fe.txt`` ask for the same range. Every release of the
+#: range runs every table: a declared domain the installed parleml-fe has no role for reaches it as a category, and
+#: the record says so (:func:`role_tables.library_split`).
 PARLEML_MIN_VERSION = "0.9.0"
 PARLEML_NEXT_RELEASE = "0.10"
 #: The AutoGluon release every arm trains with (``requirements.txt`` pins the same).
@@ -122,11 +128,12 @@ FEATURE_STAGE_KEY = "ag.model_specific_feature_generator_kwargs"
 PREP_LIGHTGBM_ARMS = ("autogluon-prep", "autogluon-prep-lightgbm", "autogluon-prep-lightgbm-raw",
                       "parleml-fe-prep-lightgbm")
 #: The ParleML package each arm that runs ParleML needs, the arms of this module and of :mod:`compare_fe`.
-PARLEML_ARMS = {"parleml": "parleml-ml4", "parleml-fe": "parleml-fe", "parleml-fe-prep-lightgbm": "parleml-fe"}
+PARLEML_ARMS = {"parleml": "parleml-ml4", "parleml-fe": "parleml-fe", "parleml-fe-prep-lightgbm": "parleml-fe",
+                "parleml-fe-variant": "parleml-fe"}
 #: The families whose AutoGluon model needs PyTorch, which AutoGluon installs only with its neural-net extras.
 NEEDS_TORCH = ("NN_TORCH",)
-#: The PyTorch release range ``requirements.txt`` and ``requirements-autogluon.txt`` install; the comparison of
-#: parleml-fe with TabPrep (``requirements-fe.txt``) installs it only for its neural net, on request.
+#: The PyTorch release range every requirements file installs (``requirements.txt``, ``requirements-autogluon.txt``,
+#: ``requirements-fe.txt``) for AutoGluon's neural net.
 TORCH_REQUIREMENT = "torch>=2.10,<2.14"
 #: numpy's ``RandomState`` takes a seed in ``[0, 2**32)``.
 SEED_SPAN = 2**32
@@ -182,7 +189,7 @@ def require(arms: Sequence[str], rosters: Sequence[Roster] = (), requirements: s
     packages the arms run are looked up (:data:`PARLEML_ARMS`): the parleml-fe arms of :mod:`compare_fe` need
     parleml-fe alone, and ``parleml-ml4``'s pin on it is read for ParleML's arm only."""
     install = f"Install the benchmark's requirements: pip install -r {requirements}"
-    autogluon = _installed("autogluon.tabular")
+    autogluon = installed("autogluon.tabular")
     if autogluon is None:
         raise SystemExit(f"AutoGluon (autogluon.tabular) is not installed. {install}")
     if autogluon != AUTOGLUON_VERSION:
@@ -194,7 +201,7 @@ def require(arms: Sequence[str], rosters: Sequence[Roster] = (), requirements: s
         except (ImportError, KeyError, IndexError) as exc:
             raise SystemExit(f"AutoGluon {autogluon} ships no Prep LightGBM ({exc}). {install}") from exc
     torch = sorted({f for roster in rosters for f in roster.autogluon if f in NEEDS_TORCH})
-    if torch and _installed("torch") is None:
+    if torch and installed("torch") is None:
         raise SystemExit(f"AutoGluon's {', '.join(AUTOGLUON_NAMES[f] for f in torch)} needs PyTorch, which is not "
                          f"installed: pip install \"{TORCH_REQUIREMENT}\"")
     for package in dict.fromkeys(PARLEML_ARMS[arm] for arm in arms if arm in PARLEML_ARMS):
@@ -208,7 +215,7 @@ def _require_release(package: str, install: str) -> None:
     including, :data:`PARLEML_NEXT_RELEASE`)."""
     from packaging.version import Version
 
-    version = _installed(package)
+    version = installed(package)
     if version is None:
         raise SystemExit(f"{package} is not installed. {install}")
     if Version(version) < Version(PARLEML_MIN_VERSION):
@@ -225,17 +232,10 @@ def _require_pinned_fe(install: str) -> None:
 
     wanted = next((r for r in map(Requirement, _requires("parleml-ml4")) if canonicalize_name(r.name) == "parleml-fe"),
                   None)
-    installed = _installed("parleml-fe")
-    if wanted is not None and (installed is None or not wanted.specifier.contains(installed, prereleases=True)):
-        found = f"parleml-fe {installed} is installed" if installed else "parleml-fe is not installed"
+    fe_version = installed("parleml-fe")
+    if wanted is not None and (fe_version is None or not wanted.specifier.contains(fe_version, prereleases=True)):
+        found = f"parleml-fe {fe_version} is installed" if fe_version else "parleml-fe is not installed"
         raise SystemExit(f"parleml-ml4 asks for parleml-fe{wanted.specifier}, and {found}. {install}")
-
-
-def _installed(package: str) -> str | None:
-    try:
-        return metadata.version(package)
-    except metadata.PackageNotFoundError:
-        return None
 
 
 def _requires(package: str) -> list[str]:
@@ -346,13 +346,15 @@ def fold_splits(folds: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
     return [(np.flatnonzero(folds != k), np.flatnonzero(folds == k)) for k in range(int(folds.max()) + 1)]
 
 
-def autogluon_settings(*, seed: int, cpus: int, time_limit: int) -> tuple[dict[str, Any], dict[str, Any]]:
+def autogluon_settings(*, seed: int, cpus: int, time_limit: int,
+                       gpus: int | str = 0) -> tuple[dict[str, Any], dict[str, Any]]:
     """The settings the AutoGluon arms hold equal: ``TabularPredictor``'s and ``fit``'s arguments beside the data, the
-    metric and the models."""
+    metric and the models. No GPU (``gpus`` 0), but for a reference model that needs one (:mod:`compare_fe`), which
+    passes AutoGluon's own default, ``"auto"``."""
     predictor = {"learner_kwargs": {"random_state": seed,                 # the bag folds' draw
                                     "label_count_threshold": 1}}          # every class kept
     fitting = {"num_bag_folds": BAG_FOLDS, "num_bag_sets": 1, "num_stack_levels": 0, "dynamic_stacking": False,
-               "calibrate": False, "time_limit": time_limit, "num_cpus": cpus, "num_gpus": 0,
+               "calibrate": False, "time_limit": time_limit, "num_cpus": cpus, "num_gpus": gpus,
                # The bag folds fitted one after another in this process, on every machine alike (with Ray installed
                # AutoGluon would fit them in worker processes, where parleml-fe's fit ahead is not).
                "ag_args_ensemble": {"model_random_seed": seed, "fold_fitting_strategy": "sequential_local"}}
@@ -405,13 +407,13 @@ def _fit_autogluon(models: Hyperparameters, split: Split, *, path: str, seed: in
 
 
 def train_autogluon(models: Hyperparameters, split: Split, train: pd.DataFrame, *, path: str, seed: int, cpus: int,
-                    time_limit: int, folds: np.ndarray | None = None) -> TabularPredictor:
+                    time_limit: int, folds: np.ndarray | None = None, gpus: int | str = 0) -> TabularPredictor:
     """AutoGluon's ``TabularPredictor`` trained on ``train`` (``split``'s training rows, in the columns the models
-    read) with the settings every AutoGluon arm holds equal; bagged on ``folds`` (each row's fold, :func:`bag_folds`)
-    when given, else on the folds AutoGluon draws with the seed."""
+    read) with the settings every AutoGluon arm holds equal (``gpus`` as :func:`autogluon_settings` takes it); bagged
+    on ``folds`` (each row's fold, :func:`bag_folds`) when given, else on the folds AutoGluon draws with the seed."""
     from autogluon.tabular import TabularPredictor
 
-    held_predictor, held_fit = autogluon_settings(seed=seed, cpus=cpus, time_limit=time_limit)
+    held_predictor, held_fit = autogluon_settings(seed=seed, cpus=cpus, time_limit=time_limit, gpus=gpus)
     if folds is not None:
         if FOLD_COLUMN in train.columns:
             raise ValueError(f"the training rows already have a column {FOLD_COLUMN!r}, the harness's fold column")

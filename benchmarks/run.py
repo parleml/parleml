@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import os
 import shutil
 import sys
@@ -55,9 +54,10 @@ from recording import (
     work_folder,
 )
 from scoring import held_out, metric, scores, stored
+from suite_sets import fetched, read_suite
 from tabarena import DEFAULT_CACHE, Split, describe, load
 
-#: The published comparison's suite, roster, folds, seed and time budget per fit, the defaults of every option.
+#: The default comparison's suite, roster, folds, seed and time budget per fit, the defaults of every option.
 DEFAULT_SUITE = HERE / "suites" / "tabarena24.json"
 DEFAULT_ROSTER = "ensemble"
 DEFAULT_FOLDS = (0, 1, 2)
@@ -70,9 +70,10 @@ DEFAULT_CPUS = os.cpu_count() or 1
 def main(argv: Sequence[str] | None = None) -> int:
     warnings.filterwarnings("ignore")
     args = _arguments(argv)
-    suite = json.loads(Path(args.suite).read_text(encoding="utf-8"))
+    suite = read_suite(Path(args.suite))
     rosters, arms = matrix(args)
-    chosen = entries(suite, args.datasets)              # every argument checked before anything is written
+    # Every argument checked before anything is written.
+    chosen = fetched(entries(suite, args.datasets), Path(args.cache), skip=args.skip_unfetched)
     require(arms, [ROSTERS[r] for r in rosters])
     name = "-".join(rosters)
     out = Path(args.out) if args.out else results_file(HERE / "results", suite["name"], name, args.repeat)
@@ -115,7 +116,7 @@ def load_fold(suite: Mapping[str, Any], entry: Mapping[str, Any], fold: int, cac
     """Fold ``fold`` of ``entry``, by the suite's loader. A table of a suite with roles (:mod:`role_tables`) hands
     ParleML its declared roles as settings; a table with a group or time structure is refused, since the arms
     share their bag folds and a declared structure would give ParleML others."""
-    if not role_tables.declares_roles(suite):
+    if not role_tables.declares_roles(suite, entry):
         split = load(entry, fold, cache, repeat=repeat)
         return Fold(split, split)
     loaded = role_tables.load(entry, fold, cache, repeat=repeat)
@@ -126,20 +127,30 @@ def load_fold(suite: Mapping[str, Any], entry: Mapping[str, Any], fold: int, cac
 
 def identity(entry: Mapping[str, Any]) -> tuple[str, str]:
     """What pins an entry's data, for a record: the mirror's revision and the table's digest, or for a table read
-    from its own files, ``"files"`` and one digest of their digests."""
+    from its own files, ``"files"`` and one digest of their digests, or for a table the harness generates,
+    ``"synthetic"`` and the generated table's digest."""
     if "revision" in entry:
         return entry["revision"], entry["sha256"]["table"]
+    if entry.get("source") == "synthetic":
+        return "synthetic", entry["sha256"]
     return "files", hashlib.sha256("".join(f.get("sha256") or "" for f in entry["files"]).encode()).hexdigest()
 
 
 def header(entry: Mapping[str, Any], fold: int, roster: str, arm: str, args: argparse.Namespace,
            env: Mapping[str, Any]) -> dict[str, Any]:
     """What a fit is, before it runs: the data (the dataset, the suite's revision of it, its table's digest), the
-    split, the roster, the arm, the settings, and the versions and machine (:func:`recording.key` reads it)."""
+    split, the roster, the arm, the settings, and the versions and machine (:func:`recording.key` reads it), and the
+    use the table's licence restricts it to, if any."""
     revision, digest = identity(entry)
     return {"harness": HARNESS_VERSION, "dataset": entry["name"], "revision": revision,
             "table_sha256": digest, "repeat": args.repeat, "fold": fold, "roster": roster,
-            "arm": arm, "seed": args.seed, "cpus": args.cpus, "time_limit": args.time_limit, **env}
+            "arm": arm, "seed": args.seed, "cpus": args.cpus, "time_limit": args.time_limit, **env, **use(entry)}
+
+
+def use(entry: Mapping[str, Any]) -> dict[str, str]:
+    """The use a table's licence restricts it to (``"use"`` of its suite entry), as its fits' records carry it: a
+    report gives every headline with and without such tables (:func:`reporting.restricted`)."""
+    return {"use": entry["use"]} if entry.get("use") else {}
 
 
 def matrix(args: argparse.Namespace) -> tuple[list[str], list[str]]:
@@ -218,13 +229,17 @@ def _rosters(text: str) -> list[str]:
 def common_arguments(parser: argparse.ArgumentParser, *, time_limit_help: str, out_help: str) -> None:
     """The options both comparisons take, with the same names and defaults."""
     parser.add_argument("--suite", default=str(DEFAULT_SUITE),
-                        help=f"a suite file in suites/ (default: {DEFAULT_SUITE.relative_to(HERE).as_posix()})")
+                        help=f"a suite file in suites/, or a set of suites read as one, each table once "
+                             f"(suites/all36.json) (default: {DEFAULT_SUITE.relative_to(HERE).as_posix()})")
     parser.add_argument("--repeat", type=int, default=0,
                         help="TabArena's repeat of the splits: 10 for the smaller tables, 3 for the rest; each repeat "
                              "goes into its own results file by default (default: %(default)s)")
     parser.add_argument("--folds", type=parse_folds, default=list(DEFAULT_FOLDS),
                         help=f"TabArena folds (default: {','.join(map(str, DEFAULT_FOLDS))})")
     parser.add_argument("--datasets", help="comma-separated dataset names (default: the whole suite)")
+    parser.add_argument("--skip-unfetched", action="store_true",
+                        help="run without the tables whose files you fetch yourself and have not (default: stop "
+                             "before any fit and name them)")
     parser.add_argument("--out", help=out_help)
     parser.add_argument("--cpus", type=int, default=DEFAULT_CPUS, help="CPUs each fit may use (default: all)")
     parser.add_argument("--time-limit", type=int, default=DEFAULT_TIME_LIMIT, help=time_limit_help)

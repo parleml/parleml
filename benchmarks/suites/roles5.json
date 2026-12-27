@@ -9,7 +9,7 @@
       "rows": 1309,
       "source": "url",
       "origin": "OpenML 40945 (Titanic, Encyclopedia Titanica update by T. Cason); boat and body dropped (recorded after the sinking)",
-      "licence": "Public (OpenML)",
+      "licence": "\"Public\", as OpenML 40945 states it (read 2026-12-12)",
       "files": [
         {
           "url": "https://data.openml.org/datasets/0004/40945/dataset_40945.pq",
@@ -51,7 +51,7 @@
       "rows": 2494,
       "source": "url",
       "origin": "OpenML 42805 (skrub/dirty_cat benchmark, FiveThirtyEight Midwest survey); the ZIP code is dropped (it gives the census region away)",
-      "licence": "CC BY 4.0 (OpenML)",
+      "licence": "CC BY 4.0 (OpenML 42805, read 2026-12-12)",
       "files": [
         {
           "url": "https://data.openml.org/datasets/0004/42805/dataset_42805.pq",
@@ -84,7 +84,7 @@
       "rows": 9228,
       "source": "url",
       "origin": "OpenML 42125 (skrub/dirty_cat benchmark, Montgomery County employee salaries); full_name and the 2016 pay columns dropped, as skrub's fetcher drops them (irrelevant / linked to the target)",
-      "licence": "CC0 (OpenML)",
+      "licence": "CC0 (OpenML 42125, read 2026-12-12)",
       "files": [
         {
           "url": "https://data.openml.org/datasets/0004/42125/dataset_42125.pq",
@@ -120,10 +120,11 @@
     },
     {
       "name": "employee_salaries_words",
+      "reading_of": "employee_salaries",
       "rows": 9228,
       "source": "url",
       "origin": "OpenML 42125 (skrub/dirty_cat benchmark, Montgomery County employee salaries); full_name and the 2016 pay columns dropped, as skrub's fetcher drops them (irrelevant / linked to the target)",
-      "licence": "CC0 (OpenML)",
+      "licence": "CC0 (OpenML 42125, read 2026-12-12)",
       "files": [
         {
           "url": "https://data.openml.org/datasets/0004/42125/dataset_42125.pq",
@@ -165,7 +166,7 @@
       "rows": 30000,
       "source": "url",
       "origin": "OpenML 43044 (skrub/dirty_cat benchmark, FDA National Drug Code directory), 30,000 of 120,215 rows (seed 0); row ids and the constant flags dropped",
-      "licence": "Public (OpenML; US FDA public data)",
+      "licence": "\"Public\", as OpenML 43044 states it; US FDA public data (read 2026-12-12)",
       "files": [
         {
           "url": "https://data.openml.org/datasets/0004/43044/dataset_43044.pq",

@@ -7,7 +7,8 @@ Report security problems **privately**, never in a public issue or discussion:
 - on this repository: **Security → Report a vulnerability** (GitHub's private reporting), or
 - by email to [support@parleml.com](mailto:support@parleml.com), with "Security" in the subject.
 
-Tell us the ParleML version (**Help → About → Copy versions**), what you did, what happened, and
+Tell us the ParleML version (**Help → About → Copy versions** in the app, or
+`pip show parleml-ml4 parleml-fe parleml-mli` for the Python packages), what you did, what happened, and
 what an attacker could gain. We'll confirm we received it within a few working days, keep you
 informed, and credit you in the release notes if you'd like.
 

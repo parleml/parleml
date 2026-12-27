@@ -1,0 +1,27 @@
+# What the second pass of rules_tables.py needs (`python rules_tables.py --rule-libraries`), in an environment of
+# its own:  pip install -r requirements-rules.txt
+# The pass imports no ParleML package. It reads the models the first pass saved (requirements-mli.txt), so the
+# model libraries here are the ones that pass trained with, at versions that open each other's saved models.
+# Every run records the versions it had installed (results/<suite>/run.libraries.json).
+#
+# The rule libraries, each run as its own documentation says:
+# RuleCOSI+ (MIT) is not on PyPI: its repository at the commit our runs used (version 0.0.2, installed 2026-12-07).
+rulecosi @ git+https://github.com/jobregon1212/rulecosi@cd7acee23c9c2f6e7f433aafac7bab446b67f3d2
+te2rules==1.0.2          # TE2Rules. CC BY-NC 4.0: run here as published, for evaluation; nothing of it is
+                         # changed or redistributed.
+ruleopt==1.2.1           # RUX (BSD-3-Clause)
+imodels>=3.0,<4          # skope-rules (imodels' copy) and RuleFit (MIT)
+sirus==0.1.0             # SIRUS (MIT)
+wittgenstein==0.3.5      # RIPPER (MIT)
+# pysubgroup stays at 0.8.0: installing 2.0.0 beside these replaced scikit-learn with an older one.
+pysubgroup==0.8.0        # subgroup discovery (Apache 2.0)
+# The models' libraries, and the files of the tables:
+lightgbm>=4.6,<5
+xgboost>=3.3,<4
+catboost>=1.2,<2
+scikit-learn>=1.7,<1.10
+pandas>=2.2,<3
+pyarrow>=23
+joblib>=1.4
+scipy>=1.13
+filelock==4.0.4          # the lock that keeps two runs from downloading one table at once

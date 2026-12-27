@@ -3,7 +3,7 @@
 # (run.py), and parleml-fe against AutoGluon's TabPrep (compare_fe.py; parleml-fe is ParleML's feature-engineering
 # library, which the engine also installs). The AutoGluon arms can also run apart (requirements-autogluon.txt: these
 # lines without ParleML's), and the comparison of parleml-fe with TabPrep needs only parleml-fe of ParleML
-# (requirements-fe.txt: these lines without parleml-ml4 and PyTorch). Every record names the exact versions that produced it, and every run writes the packages
+# (requirements-fe.txt: these lines without parleml-ml4). Every record names the exact versions that produced it, and every run writes the packages
 # these requirements reach beside its results (<results>.constraints.txt): pip install -r requirements.txt -c <it>
 # rebuilds them. PyTorch is AutoGluon's neural net's (the neural_net roster); every environment installs it, so all of
 # them hold the same libraries.

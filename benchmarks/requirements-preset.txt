@@ -11,6 +11,9 @@ autogluon.tabular[all]==1.6.3
 # fast.ai configurations of best_quality without stopping, in both arms, and the comparison would be of a weakened
 # preset.
 plum-dispatch<2.10
+# fastdownload 0.0.9 imports fcntl, a module Windows does not have: fast.ai then fails to import there, with the same
+# effect.
+fastdownload<0.0.9
 pyarrow==24.0.0
 psutil==7.2.2
 filelock==4.0.4

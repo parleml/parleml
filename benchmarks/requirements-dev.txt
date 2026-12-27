@@ -1,3 +1,10 @@
-# What the harness's own checks need:  pip install -r requirements-dev.txt;  python -m pytest test_harness.py
+# What the harness's own checks need, one environment per run (a check whose library is not installed is skipped;
+# python -m pytest -rs names each skip):
+#   the AutoGluon comparisons:  pip install -r requirements-dev.txt;  python -m pytest test_harness.py test_preset.py
+#                               test_fe_screen_table.py test_fe_text_table.py
+#   the parleml-mli runs:  pip install -r requirements-mli.txt pytest==9.1.1;
+#                          python -m pytest test_explain.py test_rules_tables.py test_archetype_tables.py
+#                          test_rules_side_by_side.py test_rules_long_models.py test_rules_story.py
+#   the rule libraries:  pip install -r requirements-rules.txt pytest==9.1.1;  python -m pytest test_rule_libraries.py
 -r requirements.txt
 pytest==9.1.1

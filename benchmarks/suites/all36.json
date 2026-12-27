@@ -1,0 +1,10 @@
+{
+  "name": "all36",
+  "description": "Every table of the four comparison suites as one run, each table once: 36 tables in 37 entries (roles5 reads its county employees table twice, with two declarations of the same columns). A report shows the four groups apart and all tables together. Three tables of coords5 are also in tabarena24, with the same files, rows and folds: each is fitted once and read by both groups. Each table is read as its own suite reads it, with its suite's splits, metric and declared roles; each suite's own description and selection rule hold here too. Two tables of text5 are files you download yourself (Kaggle gives them to an account) and three are copies for non-commercial use: text5's own description and each entry's terms say what each source allows.",
+  "groups": [
+    {"suite": "tabarena24.json", "title": "Numeric and categorical tables (tabarena24)"},
+    {"suite": "roles5.json", "title": "Tables with codes, tokens and messy strings (roles5)"},
+    {"suite": "text5.json", "title": "Tables with free text (text5)"},
+    {"suite": "coords5.json", "title": "Tables with a latitude and a longitude (coords5)"}
+  ]
+}

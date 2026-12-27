@@ -55,11 +55,14 @@ from reporting import (
     overall_interval,
     overall_lift,
     read,
+    restricted,
     runs,
     same_libraries,
     shared_splits,
     tally,
+    unrated,
 )
+from suite_sets import groups
 
 #: The arms ParleML is compared with, and each arm's column title.
 REFERENCES = ("autogluon", "autogluon-prep")
@@ -76,8 +79,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("results", nargs="+", help="results files written by run.py")
     parser.add_argument("--markdown", help="also write the report to this file")
+    parser.add_argument("--groups", metavar="SUITE",
+                        help="open each roster's report with ParleML's lifts by group of tables: the suites of this "
+                             "set of suites (suites/all36.json)")
     args = parser.parse_args(argv)
-    text = render(read(Path(p) for p in args.results))
+    text = render(read(Path(p) for p in args.results), groups(Path(args.groups)) if args.groups else ())
     cast(io.TextIOWrapper, sys.stdout).reconfigure(encoding="utf-8")   # the table's dashes, on any console
     print(text)
     if args.markdown:
@@ -85,8 +91,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def render(records: Sequence[Record]) -> str:
-    """One table per roster."""
+def render(records: Sequence[Record], found: Sequence[Mapping[str, Any]] = ()) -> str:
+    """One table per roster; with the groups of a set of suites (``found``, :func:`suite_sets.groups`), each roster's
+    lifts by group of tables first (:func:`grouped_table`)."""
     others = sorted({r["arm"] for r in records} - {*REFERENCES, "parleml"})
     if others:
         raise SystemExit(f"report.py reads run.py's results; these hold the arm(s) {', '.join(others)} "
@@ -95,13 +102,43 @@ def render(records: Sequence[Record]) -> str:
     by_roster: dict[str, list[Record]] = defaultdict(list)
     for r in records:
         by_roster[r["roster"]].append(r)
-    return "\n\n".join(roster_report(roster, rs) for roster, rs in sorted(by_roster.items()))
+    return "\n\n".join(roster_report(roster, rs, found) for roster, rs in sorted(by_roster.items()))
 
 
-def roster_report(roster: str, records: Sequence[Record]) -> str:
+def grouped_table(fits_by_dataset: Mapping[str, Fits], references: Sequence[str],
+                  found: Sequence[Mapping[str, Any]]) -> str:
+    """ParleML against each of ``references`` by group of tables: a row per group of ``found`` with how many of its
+    tables have a fit and the summary of each comparison on those tables alone (:func:`_summary`), then a row over
+    all tables, each counted once whatever groups have it."""
+    def row(title: str, names: Sequence[str], planned: int) -> list[str]:
+        fits = {name: fits_by_dataset[name] for name in names if name in fits_by_dataset}
+        if not fits:
+            return [title, f"0 of {planned}", *("–" for _ in references)]
+        _, lifts, _ = _comparison(fits, references, [], lambda _fits, _shared: [])
+        return [title, f"{len(fits)} of {planned}", *(_summary(lifts[a]) for a in references)]
+
+    again = {name: base for group in found for name, base in group.get("again", {}).items()}
+    every = [name for name in dict.fromkeys([*(name for group in found for name in group["datasets"]),
+                                             *fits_by_dataset]) if name not in again]
+    names = restricted(r for fits in fits_by_dataset.values() for r in fits.values())
+    free = [name for name in every if name not in names]
+    rows = [*(row(group["title"], group["datasets"], len(group["datasets"])) for group in found),
+            row("All tables, each once", every, len(every)),
+            *([row("All tables for any use, each once", free, len(free))] if names else [])]
+    head = ["Tables", "Run", *(f"{TITLES['parleml']} vs {TITLES[a]}" for a in references)]
+    twice = "".join(f" {name} reads the rows of {base} with other roles declared, and counts in its group's row only."
+                    for name, base in again.items())
+    if names:
+        twice += (f" For any use: without the tables whose licence allows non-commercial use only "
+                  f"({', '.join(names)}).")
+    return (f"{markdown(head, rows)}\n\nA table that two groups hold is fitted once and counts in each of them, and "
+            f"once in a row over all tables.{twice}")
+
+
+def roster_report(roster: str, records: Sequence[Record], found: Sequence[Mapping[str, Any]] = ()) -> str:
     """The roster's table, one row per dataset, then the summary of each comparison, the fit and prediction times,
     the columns the models read, the fits to read with care, each family's table on a roster of several, and what the
-    runs were."""
+    runs were; with the groups of a set of suites (``found``), the lifts by group of tables first."""
     made = runs(records, (*REFERENCES, "parleml"), TITLES)
     fits_by_dataset = by_dataset(records)
     references = [a for a in REFERENCES if any(r["arm"] == a for r in records)]
@@ -118,6 +155,12 @@ def roster_report(roster: str, records: Sequence[Record]) -> str:
     notes = [" ".join(filter(None, [f"**{TITLES['parleml']} vs {TITLES[a]}:**", _summary(lifts[a]),
                                      _time_ratio(fits_by_dataset, a), _column_ratio(fits_by_dataset, a)]))
              for a in references]
+    names = restricted(records)
+    if names:
+        keep = [dataset not in names for dataset in fits_by_dataset]
+        notes += [f"**{TITLES['parleml']} vs {TITLES[a]}, without the tables whose licence allows non-commercial use "
+                  f"only ({', '.join(names)}):** "
+                  f"{_summary([lift for lift, kept in zip(lifts[a], keep, strict=True) if kept])}" for a in references]
     notes.append(f"Median fit time: {_median_times(records, arms, 'fit_s')}. Median prediction time on the held-out "
                  f"rows: {_median_times(records, arms, 'predict_s')}. Median columns a model reads: "
                  f"{_median_columns(records, arms)}.")
@@ -138,7 +181,9 @@ def roster_report(roster: str, records: Sequence[Record]) -> str:
              if "min_avail_mb" in r and r["min_avail_mb"] < LOW_MEMORY_MB]
     if short:
         notes.append(f"Ran under {LOW_MEMORY_MB:,} MB of free memory, where AutoGluon trains less: {', '.join(short)}.")
-    return "\n\n".join([f"## {roster}", table, *notes, *family_reports(roster, records, references), made])
+    grouped = [grouped_table(fits_by_dataset, references, found)] if found else []
+    return "\n\n".join([f"## {roster}", *grouped, table, *notes, *family_reports(roster, records, references),
+                        made])
 
 
 def family_reports(roster: str, records: Sequence[Record], references: Sequence[str]) -> list[str]:
@@ -338,6 +383,9 @@ def _summary(lifts: Sequence[Mapping[str, Any] | None]) -> str:
     overall = (f"lift over all datasets {lift:+.2f}%{bracket}{lift_span(len(values), measured)}" if lift is not None
                else "no lift measured")
     counted = ", ".join(_count(count[v], v) for v in ("win", "tie", "loss"))
+    no_ratio = unrated(lifts)
+    if no_ratio:
+        counted += f" (of the ties, {no_ratio} without an error ratio: an arm's error is zero there)"
     return f"{_count(measured, 'dataset')}: {counted}; {overall}."
 
 

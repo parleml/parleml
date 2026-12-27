@@ -8,8 +8,10 @@ for AUC and the loss itself for log-loss and RMSE. On each split, the **error ra
 other's. An arm's **lift** on a dataset is ``1 -`` the geometric mean of its error ratios over the splits both ran, in
 percent: +10% means its error is 10% lower. Its 95% interval comes from resampling the held-out rows of every split,
 the same rows for both arms, :data:`RESAMPLES` times. A lift whose interval lies above zero is a win, below zero a
-loss, and across zero a tie. A fit that failed is a loss for its arm; a split where both arms failed is left out. That
-interval holds the fitted models fixed: it does not include the noise of refitting with another seed.
+loss, and across zero a tie. A dataset where either arm's error is zero on every split has no ratio and no interval:
+it is counted as a tie, and the reports say how many of the ties are such datasets (:func:`unrated`). A fit that
+failed is a loss for its arm; a split where both arms failed is left out. That interval holds the fitted models fixed:
+it does not include the noise of refitting with another seed.
 
 The **lift over all datasets**, the headline, is ``1 -`` the geometric mean of the datasets' error ratios
 (:func:`overall_lift`), in percent, with its own 95% interval from resampling the datasets
@@ -33,8 +35,8 @@ from scoring import error, metric
 
 __all__ = ["DATASET_RESAMPLES", "LOW_MEMORY_MB", "RESAMPLES", "SHARED_LIBRARIES", "Fits", "Record", "SplitId",
            "as_lift", "by_dataset", "compare", "lift_span", "markdown", "mean_score", "overall_interval",
-           "overall_lift", "read", "resampled_log_ratios", "runs", "same_libraries", "shared_splits", "tally",
-           "verdict"]
+           "overall_lift", "read", "resampled_log_ratios", "restricted", "runs", "same_libraries", "shared_splits",
+           "tally", "unrated", "verdict"]
 
 #: Row resamples behind each interval.
 RESAMPLES = 1000
@@ -48,6 +50,10 @@ LOW_MEMORY_MB = 1500
 #: The libraries the models train with: every arm's records must name the same versions of these, beside the same
 #: settings and machine (:func:`same_libraries`), wherever each arm was fitted. ParleML's packages are not among them.
 SHARED_LIBRARIES = ("autogluon.tabular", "lightgbm", "xgboost", "catboost", "torch", "numpy", "pandas", "scikit-learn")
+
+#: The ``use`` a suite entry gives a table whose licence allows non-commercial use only: its fits carry it, and every
+#: headline of a report is given with these tables and again without them (:func:`restricted`).
+NON_COMMERCIAL = "non-commercial"
 
 Record = Mapping[str, Any]
 #: A split of a dataset: ``(repeat, fold)``.
@@ -73,6 +79,11 @@ def read(paths: Iterable[Path]) -> list[Record]:
         if other:
             print(f"{path.name}: left out the records of another harness version ({other})", file=sys.stderr)
     return [{**tries[-1], "failed_attempts": sum("error" in r for r in tries[:-1])} for tries in attempts.values()]
+
+
+def restricted(records: Iterable[Record]) -> list[str]:
+    """The datasets of ``records`` whose licence allows non-commercial use only (:data:`NON_COMMERCIAL`), by name."""
+    return sorted({r["dataset"] for r in records if r.get("use") == NON_COMMERCIAL})
 
 
 def by_dataset(records: Iterable[Record]) -> dict[str, dict[tuple[SplitId, str], Record]]:
@@ -138,11 +149,15 @@ def _same_rows(mine: Record, theirs: Record) -> None:
                          "tables; their records do not belong in one report")
 
 
-def same_libraries(records: Sequence[Record], libraries: Sequence[str] = SHARED_LIBRARIES) -> None:
+def same_libraries(records: Sequence[Record], libraries: Sequence[str] = SHARED_LIBRARIES,
+                   several_machines: bool = False) -> None:
     """Refuse records whose arms trained with different versions of ``libraries`` (:data:`SHARED_LIBRARIES` unless
     named), settings or machine: two environments (the AutoGluon arms where no ParleML is installed, ParleML's
-    elsewhere) must hold everything but ParleML equal. ParleML's versions and code are no part of it."""
-    environments = distinct(_shared(r, libraries) for r in records)
+    elsewhere) must hold everything but ParleML equal. ParleML's versions and code are no part of it. With
+    ``several_machines`` the machine may differ: the same libraries, settings and seed give the same scores on any
+    machine, and only the seconds of fits made on different machines do not compare."""
+    skipped = {"machine"} if several_machines else set()
+    environments = distinct({k: v for k, v in _shared(r, libraries).items() if k not in skipped} for r in records)
     if len(environments) > 1:
         raise SystemExit(f"the records differ in {', '.join(differ(environments))}, which the models of every arm "
                          f"train with: fit every arm with the same {', '.join(libraries)}, settings and machine (the "
@@ -157,7 +172,8 @@ def _shared(r: Record, libraries: Sequence[str]) -> dict[str, Any]:
 
 
 def verdict(lift: Mapping[str, Any], ours: str = "parleml") -> str:
-    """"win", "tie" or "loss" for ``ours`` (ParleML's arm unless named): by the interval, or by which arm failed."""
+    """"win", "tie" or "loss" for ``ours`` (ParleML's arm unless named): by the interval, or by which arm failed. A
+    dataset with no error ratio (no interval) is a tie (:func:`unrated` counts them)."""
     if "failed" in lift:
         return "loss" if lift["failed"] == ours else "win"
     lo, hi = lift["ci"]
@@ -170,6 +186,12 @@ def tally(lifts: Sequence[Mapping[str, Any] | None], ours: str = "parleml") -> t
     measured = [x for x in lifts if x is not None]
     count = {v: sum(verdict(x, ours) == v for x in measured) for v in ("win", "tie", "loss")}
     return len(measured), count, [x["log_ratio"] for x in measured if np.isfinite(x.get("log_ratio", np.nan))]
+
+
+def unrated(lifts: Sequence[Mapping[str, Any] | None]) -> int:
+    """How many of the measured datasets (:func:`compare`) have no error ratio on any split, because either arm's
+    error is zero there: :func:`verdict` counts each as a tie, with no interval."""
+    return sum(1 for x in lifts if x is not None and "failed" not in x and not np.isfinite(x["log_ratio"]))
 
 
 def as_lift(log_ratio: Any) -> Any:
@@ -267,15 +289,22 @@ def mean_score(fits: Fits, arm: str, splits: Sequence[SplitId]) -> str:
     return f"{np.mean([fits[(s, arm)]['score'] for s in splits]):.4f}"
 
 
-def runs(records: Sequence[Record], arms: Sequence[str], titles: Mapping[str, str]) -> str:
+def runs(records: Sequence[Record], arms: Sequence[str], titles: Mapping[str, str],
+         several_machines: bool = False) -> str:
     """What made the numbers: each arm's settings, versions and machine, which must be the same on every record of the
-    arm."""
+    arm. With ``several_machines`` an arm's records may come from more than one machine: its line names them, the
+    one of most fits first."""
     lines = []
     for arm in arms:
         mine = [r for r in records if r["arm"] == arm]
         if not mine:
             continue
-        found = distinct(map(run_of, mine))
+        described = list(map(run_of, mine))
+        if several_machines:
+            machines = Counter(run["machine"] for run in described).most_common()
+            said = "; ".join(m if n == len(mine) else f"{m} ({n} of {len(mine)} fits)" for m, n in machines)
+            described = [{**run, "machine": said} for run in described]
+        found = distinct(described)
         if len(found) > 1:
             raise SystemExit(f"{titles[arm]}: the records come from {len(found)} runs that differ in "
                              f"{', '.join(differ(found))}; report each run's file on its own")

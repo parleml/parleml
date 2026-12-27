@@ -1,0 +1,215 @@
+{
+ "arm": "parleml_fe",
+ "dataset": "airfoil_self_noise",
+ "time_limit": 3600,
+ "training_s": 5400.0,
+ "fit_s": 6459.6,
+ "cpus": 8,
+ "versions": {
+  "autogluon.tabular": "1.6.3",
+  "parleml-ml4": "0.9.2",
+  "parleml-fe": "0.9.2"
+ },
+ "planning_s": 945.2,
+ "models": 21,
+ "fit_seconds_summed": 3957.9,
+ "by_level": {
+  "1": 8,
+  "2": 12,
+  "3": 1
+ },
+ "best": "WeightedEnsemble_L2",
+ "test_scores_error": null,
+ "final_test": {
+  "metric": "rmse",
+  "value": 1.645795576140982
+ },
+ "weights": {
+  "WeightedEnsemble_L2": {
+   "LightGBM_FE_XT_BAG_L1": 0.4615,
+   "LightGBM_FE_BAG_L1": 0.3077,
+   "CatBoost_FE_BAG_L1": 0.1538,
+   "XGBoost_FE_BAG_L1": 0.0769
+  },
+  "WeightedEnsemble_L3": {
+   "LightGBM_FE_XT_BAG_L1": 0.35,
+   "XGBoost_FE_BAG_L1": 0.1,
+   "LightGBM_FE_XT_BAG_L2": 0.1,
+   "RandomForest_FE_MSE_BAG_L2": 0.1,
+   "ExtraTrees_FE_MSE_BAG_L2": 0.05,
+   "NeuralNetFastAI_BAG_L2": 0.15,
+   "NeuralNetTorch_BAG_L2": 0.1,
+   "NeuralNetTorch_r79_BAG_L2": 0.05
+  }
+ },
+ "board": [
+  {
+   "model": "LightGBM_FE_XT_BAG_L1",
+   "level": 1,
+   "fit_s": 270.7,
+   "order": 1,
+   "val": -1.455003276046104,
+   "test": -1.6626544279110915
+  },
+  {
+   "model": "LightGBM_FE_BAG_L1",
+   "level": 1,
+   "fit_s": 51.63,
+   "order": 2,
+   "val": -1.5662766222777817,
+   "test": -1.7997904515551821
+  },
+  {
+   "model": "RandomForest_FE_MSE_BAG_L1",
+   "level": 1,
+   "fit_s": 9.15,
+   "order": 3,
+   "val": -1.941247120053446,
+   "test": -2.2633014094257153
+  },
+  {
+   "model": "CatBoost_FE_BAG_L1",
+   "level": 1,
+   "fit_s": 2229.21,
+   "order": 4,
+   "val": -1.5040287729430872,
+   "test": -1.657533016361742
+  },
+  {
+   "model": "ExtraTrees_FE_MSE_BAG_L1",
+   "level": 1,
+   "fit_s": 8.48,
+   "order": 5,
+   "val": -1.8839730287773164,
+   "test": -2.2129156296448413
+  },
+  {
+   "model": "NeuralNetFastAI_BAG_L1",
+   "level": 1,
+   "fit_s": 17.97,
+   "order": 6,
+   "val": -2.3165237378938026,
+   "test": -2.5521959311408002
+  },
+  {
+   "model": "XGBoost_FE_BAG_L1",
+   "level": 1,
+   "fit_s": 32.3,
+   "order": 7,
+   "val": -1.696564910723306,
+   "test": -1.9308439241662747
+  },
+  {
+   "model": "NeuralNetTorch_BAG_L1",
+   "level": 1,
+   "fit_s": 21.05,
+   "order": 8,
+   "val": -2.8439172232516365,
+   "test": -3.0607454468167075
+  },
+  {
+   "model": "WeightedEnsemble_L2",
+   "level": 2,
+   "fit_s": 0.02,
+   "order": 9,
+   "val": -1.3668832007358394,
+   "test": -1.645795576140982
+  },
+  {
+   "model": "LightGBM_FE_XT_BAG_L2",
+   "level": 2,
+   "fit_s": 47.53,
+   "order": 10,
+   "val": -1.4694311472817845,
+   "test": -1.5739779492916686
+  },
+  {
+   "model": "LightGBM_FE_BAG_L2",
+   "level": 2,
+   "fit_s": 6.64,
+   "order": 11,
+   "val": -1.4791936226493194,
+   "test": -1.6630013787731388
+  },
+  {
+   "model": "RandomForest_FE_MSE_BAG_L2",
+   "level": 2,
+   "fit_s": 12.58,
+   "order": 12,
+   "val": -1.4560300284865104,
+   "test": -1.5949587565674803
+  },
+  {
+   "model": "CatBoost_FE_BAG_L2",
+   "level": 2,
+   "fit_s": 614.15,
+   "order": 13,
+   "val": -1.4596299355632585,
+   "test": -1.5348415270098075
+  },
+  {
+   "model": "ExtraTrees_FE_MSE_BAG_L2",
+   "level": 2,
+   "fit_s": 10.03,
+   "order": 14,
+   "val": -1.4233668189475455,
+   "test": -1.598105115645127
+  },
+  {
+   "model": "NeuralNetFastAI_BAG_L2",
+   "level": 2,
+   "fit_s": 23.93,
+   "order": 15,
+   "val": -1.4480119744990694,
+   "test": -1.6161006259060322
+  },
+  {
+   "model": "XGBoost_FE_BAG_L2",
+   "level": 2,
+   "fit_s": 12.24,
+   "order": 16,
+   "val": -1.5209877586249914,
+   "test": -1.6406431854984014
+  },
+  {
+   "model": "NeuralNetTorch_BAG_L2",
+   "level": 2,
+   "fit_s": 166.98,
+   "order": 17,
+   "val": -1.4715674786083368,
+   "test": -1.7149864677998277
+  },
+  {
+   "model": "LightGBM_FE_Large_BAG_L2",
+   "level": 2,
+   "fit_s": 33.61,
+   "order": 18,
+   "val": -1.551151936237184,
+   "test": -1.6372697760571797
+  },
+  {
+   "model": "CatBoost_FE_r177_BAG_L2",
+   "level": 2,
+   "fit_s": 341.16,
+   "order": 19,
+   "val": -1.496638308904325,
+   "test": -1.5658442580026986
+  },
+  {
+   "model": "NeuralNetTorch_r79_BAG_L2",
+   "level": 2,
+   "fit_s": 48.53,
+   "order": 20,
+   "val": -1.505799271831875,
+   "test": -1.72761123688862
+  },
+  {
+   "model": "WeightedEnsemble_L3",
+   "level": 3,
+   "fit_s": 0.02,
+   "order": 21,
+   "val": -1.3792661793915726,
+   "test": -1.6198129407458037
+  }
+ ]
+}

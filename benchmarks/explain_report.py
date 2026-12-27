@@ -4,13 +4,14 @@
     python explain_report.py results/explain1
 
 Prints two tables from the run's CSV files: what parleml-mli gave for each model family with the seconds each step
-took (``models.csv``), and the rule lists against the baselines at equal coverage on the held-out rows
+took (``models.csv``), and the rule lists against the baselines at equal coverage on the test rows
 (``comparison.csv``). Then writes ``<results>/report/``: ``index.html`` with the same tables and the comparison's
 curves, and a page per family drawn from its saved result (``<family>.result.joblib``) with parleml-mli's own figures:
 the rules with their Train and Test numbers, the archetypes, the error tree, a tree of the model as parleml-mli draws
 it (rows and positives in every leaf, coloured by them, categories by name), the surrogate tree, the strongest
-columns' effects and the held-out evaluation. Every figure is the library's: this script only calls it and lays the
-page out. ``--no-pages`` prints the tables alone.
+columns' effects and the evaluation on the test rows. Every figure is the library's: this script only calls it and
+lays the page out. ``--no-pages`` prints the tables alone, and ``--no-seconds`` leaves every time out, for a run that
+shared its machine with other work: its seconds measure that work too.
 
 A figure a family does not have is left out of its page, with the library's message where the run recorded one. The
 tree drawings need Graphviz's ``dot`` on the path.
@@ -31,19 +32,19 @@ import numpy as np
 import pandas as pd
 
 import rule_baselines as baselines
-from explain_models import FAMILIES
+from explain_models import FAMILIES, recorded
 
 __all__ = ["best_baselines", "comparison_table", "kept_table", "libraries_table", "main", "models_table",
-           "site_examples", "site_tables"]
+           "site_examples", "site_tables", "without_seconds"]
 
 #: The steps of ``models.csv``, as the table names them.
 STEPS = {"profile_s": "archetypes and evaluation", "rules_s": "rules", "explanations_s": "explanations",
          "error_tree_s": "error tree"}
-ENGINES = {"positive_miner": "independent target rules", "sequential": "sequential target rules"}
+METHODS = {"independent": "independent target rules", "sequential": "sequential target rules"}
 #: parleml-mli's rule lists in ``comparison.csv`` and ``curves.csv``, as the tables name them.
 OURS = {"parleml-mli sequential": "parleml-mli: sequential target rules",
-        "parleml-mli positive_miner, most precise first": "parleml-mli: independent target rules, most precise first",
-        "parleml-mli positive_miner": "parleml-mli: independent target rules, in the order found"}
+        "parleml-mli independent, most precise first": "parleml-mli: independent target rules, most precise first",
+        "parleml-mli independent": "parleml-mli: independent target rules, in the order found"}
 STYLE = """
 body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1b1f24;margin:0;background:#fff}
 main{max-width:1100px;margin:0 auto;padding:24px 20px 80px}
@@ -66,30 +67,45 @@ def _count(value: Any) -> str:
     return "–" if pd.isna(value) else f"{int(value):,}"
 
 
+def without_seconds(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """The run's ``tables`` with no time in them: the steps' seconds, the training's, the whole explanation's and the
+    rule libraries'. The tables and pages made from them have no column and no sentence of seconds."""
+    timed = {"models": [*STEPS, "train_s", "explain_s"], "libraries": ["seconds"]}
+    return {name: frame.drop(columns=timed.get(name, []), errors="ignore") for name, frame in tables.items()}
+
+
+def _ran(run: dict[str, Any]) -> str:
+    """The versions a run recorded, the build of parleml-mli named beside its version."""
+    return ", ".join(f"{k} {v}" + (f" (build {run['build']})" if k == "parleml-mli" and run.get("build") else "")
+                     for k, v in run["versions"].items())
+
+
 def models_table(models: pd.DataFrame) -> pd.DataFrame:
-    """A row per family: the model's held-out AUC, what parleml-mli gave for it and the seconds of each step."""
+    """A row per family: the model's AUC on the test rows, what parleml-mli gave for it and, where the run has them,
+    the seconds of each step."""
     rows = []
     for _, m in models.iterrows():
         row = {"model": m["label"], "AUC": _number(m["auc"]), "archetypes": _count(m.get("archetypes"))}
-        for engine, title in ENGINES.items():
-            n, held = m.get(f"{engine}_rules"), m.get(f"{engine}_holds_up")
+        for method, title in METHODS.items():
+            n, held = m.get(f"{method}_rules"), m.get(f"{method}_holds_up")
             row[f"{title} (hold up / all)"] = "–" if pd.isna(n) else f"{int(held)} / {int(n)}"
-        row["surrogate fidelity (held-out)"] = _number(m.get("surrogate_fidelity_test"))
+        row["surrogate fidelity (rows the tree was not grown on)"] = _number(m.get("surrogate_fidelity_test"))
         worst, overall = m.get("worst_cohort_error_rate"), m.get("error_rate")
-        row["worst cohort's error rate (overall)"] = (
+        row["worst segment's error rate (overall)"] = (
             "–" if pd.isna(worst) else f"{worst:.1%} ({overall:.1%})")
         row["tree drawings"] = "yes" if m.get("tree_drawings", 0) and not pd.isna(m.get("tree_drawings")) else "–"
         row["SHAP values"] = m.get("shap_values") if isinstance(m.get("shap_values"), str) else "–"
         for key, title in STEPS.items():
-            row[f"{title}, s"] = _number(m.get(key), 0)
+            if key in models:
+                row[f"{title}, s"] = _number(m[key], 0)
         rows.append(row)
     return pd.DataFrame(rows)
 
 
 def best_baselines(comparison: pd.DataFrame) -> pd.DataFrame:
     """``comparison.csv`` with each baseline kept at its best size: per family, coverage and kind of baseline (the
-    surrogate tree, the tree on the labels, RuleFit), the size with the highest held-out precision. The choice is
-    made on the held-out rows, in the baselines' favour."""
+    surrogate tree, the tree on the labels, RuleFit), the size with the highest precision on the test rows. The
+    choice is made on the test rows, in the baselines' favour."""
     frame = comparison.copy()
     frame["kind"] = frame["method"].str.replace(r" depth \d+$| \d+ rules$", "", regex=True)
     best = frame.sort_values("precision", ascending=False).groupby(["family", "at_coverage", "kind"], sort=False)
@@ -97,7 +113,7 @@ def best_baselines(comparison: pd.DataFrame) -> pd.DataFrame:
 
 
 def comparison_table(comparison: pd.DataFrame, family: str) -> pd.DataFrame:
-    """For one family, a row per method and a column per coverage: the held-out precision at that coverage, with
+    """For one family, a row per method and a column per coverage: the precision on the test rows at that coverage, with
     the number of rules used."""
     best = best_baselines(comparison[comparison["family"] == family])
     cells: dict[str, dict[str, str]] = {}
@@ -121,9 +137,10 @@ def _rank(kind: str) -> tuple[int, str]:
 
 def kept_table(curves: pd.DataFrame, comparison: pd.DataFrame, family: str, coverage: float = 0.05) -> pd.DataFrame:
     """For one family, what each rule list showed on the rows it was found on and what the same rules gave on the
-    held-out rows. A list is read from the top until it flags ``coverage`` of the training rows; the row gives the
-    precision of those rules on the training rows, on the held-out rows, and the difference in points. A baseline
-    is shown at the size the comparison table shows for that coverage."""
+    test rows. A list is read from the top until it flags ``coverage`` of the rows it was found on (parleml-mli's:
+    the training rows; a baseline's: the training and the choosing rows); the row gives the precision of those rules
+    there, on the test rows, and the difference in points. A baseline is shown at the size the comparison table shows
+    for that coverage."""
     best = best_baselines(comparison[comparison["family"] == family])
     shown = best[np.isclose(best["at_coverage"], coverage)]
     mine = curves[curves["family"] == family]
@@ -136,7 +153,7 @@ def kept_table(curves: pd.DataFrame, comparison: pd.DataFrame, family: str, cove
         at = reached.iloc[0]
         rows.append({"rule list": OURS.get(kind, kind), "kind": kind, "rules": int(at["rules"]),
                      "precision, training rows": f"{at['precision_train']:.1%}",
-                     "precision, held-out rows": f"{at['precision_test']:.1%}",
+                     "precision, test rows": f"{at['precision_test']:.1%}",
                      "difference, points": f"{100 * (at['precision_test'] - at['precision_train']):+.1f}"})
     rows.sort(key=lambda row: _rank(row.pop("kind")))
     return pd.DataFrame(rows)
@@ -149,7 +166,7 @@ def libraries_table(libraries: pd.DataFrame) -> pd.DataFrame:
         "model": FAMILIES[row["family"]].label if row["family"] in FAMILIES else row["family"],
         "library": row["library"], "reads": row["reads"],
         "rules for the positive class": "–" if not row["rules"] else f"{int(row['rules'])}",
-        "seconds": _number(row["seconds"], 0),
+        **({"seconds": _number(row["seconds"], 0)} if "seconds" in libraries else {}),
         "note": row["note"] if isinstance(row["note"], str) else ""} for _, row in libraries.iterrows()])
 
 
@@ -162,9 +179,9 @@ def site_tables(tables: dict[str, pd.DataFrame], families: Sequence[str]) -> dic
     """The run as three tables of plain numbers, no value holding a comma.
 
     ``mli-results.csv`` has a row per family: what the model is, what parleml-mli gave for it and the seconds of
-    each step. ``mli-rules.csv`` has, per family, rule list and coverage, the held-out precision of the list and
+    each step. ``mli-rules.csv`` has, per family, rule list and coverage, the precision of the list on the test rows and
     the rules it took (a baseline at its best size, as :func:`best_baselines` chooses it). ``mli-rules-kept.csv``
-    has the rows of :func:`kept_table` as numbers: the same rules on the training and on the held-out rows."""
+    has the rows of :func:`kept_table` as numbers: the same rules on the training and on the test rows."""
     models = tables["models"].set_index("family")
     results = []
     for family in families:
@@ -172,12 +189,13 @@ def site_tables(tables: dict[str, pd.DataFrame], families: Sequence[str]) -> dic
         said = m.get("shap_values")
         shap = re.fullmatch(r"(\w+)(?:, ([\d,]+) of ([\d,]+) positive rows)?", said if isinstance(said, str) else "")
         row = {"family": family, "label": m["label"].split(" (")[0], "reads": m["reads"],
-               "columns": int(m["columns"]), "rows_train": int(m["rows_train"]), "rows_test": int(m["rows_test"]),
+               "columns": int(m["columns"]), "rows_train": int(m["rows_train"]), "rows_choose": int(m["rows_choose"]),
+               "rows_test": int(m["rows_test"]),
                "positives_test": int(m["positives_test"]), "auc": round(float(m["auc"]), 6),
                "archetypes": _whole(m.get("archetypes"))}
-        for engine in ENGINES:
+        for method in METHODS:
             for part in ("rules", "holds_up", "does_not_hold_up", "too_few_rows"):
-                row[f"{engine}_{part}"] = _whole(m.get(f"{engine}_{part}"))
+                row[f"{method}_{part}"] = _whole(m.get(f"{method}_{part}"))
         row.update({
             "surrogate_fidelity_test": _rounded(m.get("surrogate_fidelity_test"), 6),
             "error_rate": _rounded(m.get("error_rate"), 6),
@@ -215,25 +233,25 @@ QUOTED_LISTS = ("tree on the labels depth 3", "surrogate tree depth 3")
 
 
 def site_examples(tables: dict[str, pd.DataFrame], families: Sequence[str], top: int = 8) -> dict[str, Any]:
-    """Per family, the rules and cohorts a page can quote: the first ``top`` sequential target rules in their own
+    """Per family, the rules and segments a page can quote: the first ``top`` sequential target rules in their own
     order, each with what the list has found once it is read that far; the ``top`` independent target rules with
-    the highest lower bound of precision on the training rows; the error tree's ``top`` worst cohorts; what every
+    the highest lower bound of precision on the training rows; the error tree's ``top`` worst segments; what every
     list is about (``lists``: a row of ``lists.csv`` per list); the leaves of the small trees
     (:data:`QUOTED_LISTS`) as rules; and the most precise independent rules that share few rows with one another
-    (``apart``). Every rule carries its numbers on the training and on the held-out rows, and
+    (``apart``). Every rule carries its numbers on the training and on the test rows, and
     the library's rules their verdict there."""
     found: dict[str, Any] = {}
     for family in families:
         entry: dict[str, Any] = {}
         rules = tables["rules"][tables["rules"]["family"] == family] if len(tables["rules"]) else pd.DataFrame()
         curves = tables["curves"][tables["curves"]["family"] == family] if len(tables["curves"]) else pd.DataFrame()
-        for engine in ENGINES:
-            mine = rules[rules["engine"] == engine] if len(rules) else rules
-            if engine == "positive_miner" and len(mine):
+        for method in METHODS:
+            mine = rules[rules["method"] == method] if len(rules) else rules
+            if method == "independent" and len(mine):
                 mine = mine.sort_values("precision_lower", ascending=False, kind="stable")
-            so_far = (curves[curves["method"] == f"parleml-mli {engine}"].set_index("rules")
-                      if engine == "sequential" and len(curves) else pd.DataFrame())
-            entry[engine] = [{
+            so_far = (curves[curves["method"] == f"parleml-mli {method}"].set_index("rules")
+                      if method == "sequential" and len(curves) else pd.DataFrame())
+            entry[method] = [{
                 "text": str(r.text).rsplit(" -> ", 1)[0], "conditions": int(r.n_conditions),
                 "precision_train": round(float(r.confidence), 6), "coverage_train": round(float(r.coverage), 6),
                 "precision_test": None if pd.isna(r.precision_holdout) else round(float(r.precision_holdout), 6),
@@ -268,7 +286,7 @@ def site_examples(tables: dict[str, pd.DataFrame], families: Sequence[str], top:
         } for r in rows.sort_values("rank").itertuples()] for method, rows in quoted.groupby("method", sort=False)}
         picks = tables["rules_apart"]
         if len(picks):
-            picks = picks[(picks["family"] == family) & (picks["method"] == "parleml-mli positive_miner")]
+            picks = picks[(picks["family"] == family) & (picks["method"] == "parleml-mli independent")]
         verdicts = dict(zip(rules["text"], rules["holds_up"], strict=True)) if len(rules) else {}
         entry["apart"] = [{
             "text": str(r.text).rsplit(" -> ", 1)[0], "conditions": int(r.conditions),
@@ -332,7 +350,7 @@ def _tree_svg(dot: str) -> str:
 
 
 def _curves_figure(curves: pd.DataFrame, comparison: pd.DataFrame, family: str) -> Any:
-    """Held-out precision against held-out coverage: parleml-mli's lists, each baseline at the size the table
+    """Precision against coverage on the test rows: parleml-mli's lists, each baseline at the size the table
     shows for the widest coverage, and the model's own highest scores."""
     import plotly.graph_objects as go
 
@@ -350,14 +368,14 @@ def _curves_figure(curves: pd.DataFrame, comparison: pd.DataFrame, family: str) 
     reference = comparison[(comparison["family"] == family) & (comparison["method"].str.startswith("the model"))]
     figure.add_trace(go.Scatter(x=reference["coverage"], y=reference["precision"], name="the model's highest scores",
                                 mode="markers", marker={"symbol": "diamond", "size": 10, "color": "#444"}))
-    figure.update_layout(xaxis_title="share of the held-out rows flagged", yaxis_title="precision on the held-out rows",
+    figure.update_layout(xaxis_title="share of the test rows flagged", yaxis_title="precision on the test rows",
                          xaxis_tickformat=".0%", yaxis_tickformat=".0%", template="plotly_white", height=420,
                          legend={"orientation": "h", "y": -0.25}, margin={"t": 20})
     return figure
 
 
-def _rules_html(rules: pd.DataFrame, family: str, engine: str, top: int = 12) -> str:
-    frame = rules[(rules["family"] == family) & (rules["engine"] == engine)].head(top)
+def _rules_html(rules: pd.DataFrame, family: str, method: str, top: int = 12) -> str:
+    frame = rules[(rules["family"] == family) & (rules["method"] == method)].head(top)
     if frame.empty:
         return ""
     marks = {"holds_up": "<span class='ok'>holds up</span>", "does_not_hold_up": "<span class='bad'>does not</span>",
@@ -371,24 +389,25 @@ def _rules_html(rules: pd.DataFrame, family: str, engine: str, top: int = 12) ->
         "Test lift": frame["lift_holdout"].map(lambda v: _number(v, 1)),
         "_html": frame["holds_up"].astype(str).map(lambda v: marks.get(v, "–")),
     })
-    return _html_table(shown, text_columns=["rule"]).replace("<th>_html</th>", "<th>on the held-out rows</th>")
+    return _html_table(shown, text_columns=["rule"]).replace("<th>_html</th>", "<th>on the test rows</th>")
 
 
 KEPT_TITLE = ("<h3>What the rules showed where they were found, and what they gave on new rows</h3><p class='note'>"
               "Each list is read from the top until it flags 5% of the training rows. The same rules are then "
-              "measured on the held-out rows.</p>")
+              "measured on the test rows.</p>")
 
 
 def _family_page(family: str, out: Path, tables: dict[str, pd.DataFrame], nav: str) -> str:
-    from parleml_mli import ProfilingResult
+    from parleml_mli import ModelExplanation
 
     model = tables["models"].set_index("family").loc[family]
-    result = ProfilingResult.load(out.parent / f"{family}.result.joblib")
+    result = ModelExplanation.load(out.parent / f"{family}.result.joblib")
     parts = [f"<p>{html.escape(str(model['model']))} trained on {int(model['rows_train']):,} rows at plain settings, "
              f"reading {'the table’s own columns' if model['reads'] == 'columns' else 'one column per category value'}"
-             f". Held-out AUC {model['auc']:.3f} on {int(model['rows_test']):,} rows "
-             f"({int(model['positives_test']):,} positives). parleml-mli took {model['explain_s']:.0f} seconds for "
-             "everything on this page.</p>"]
+             f". AUC {model['auc']:.3f} on the {int(model['rows_test']):,} test rows "
+             f"({int(model['positives_test']):,} positives)."
+             + (f" parleml-mli took {model['explain_s']:.0f} seconds for everything on this page."
+                if "explain_s" in model.index else "") + "</p>"]
     notes = [(STEPS[f"{k[:-5]}_s"], model[k]) for k in model.index
              if k.endswith("_note") and isinstance(model[k], str) and model[k]]
     if notes:
@@ -398,19 +417,19 @@ def _family_page(family: str, out: Path, tables: dict[str, pd.DataFrame], nav: s
     rules = tables["rules"]
     if len(rules) and (rules["family"] == family).any():
         parts.append("<h2>Rules for the positive class, tested on rows they were not found on</h2>")
-        for engine, title in ENGINES.items():
-            listed = _rules_html(rules, family, engine)
+        for method, title in METHODS.items():
+            listed = _rules_html(rules, family, method)
             if listed:
-                n = int(((rules["family"] == family) & (rules["engine"] == engine)).sum())
+                n = int(((rules["family"] == family) & (rules["method"] == method)).sum())
                 parts.append(f"<h3>{title.capitalize()} ({n} rules; the first {min(n, 12)})</h3>{listed}")
         parts.append("<h3>Against other ways to get rules, at equal coverage</h3>")
         parts.append(_html_table(comparison_table(tables["comparison"], family)))
         parts.append(_figure(lambda: _curves_figure(tables["curves"], tables["comparison"], family)))
         parts.append(KEPT_TITLE)
         parts.append(_html_table(kept_table(tables["curves"], tables["comparison"], family)))
-        parts.append(_figure(result.plot_rules, height=520))
-    if len(result.summary_df):
-        parts.append(f"<h2>Archetypes: {len(result.summary_df)} groups of positive rows the model treats alike</h2>")
+        parts.append(_figure(lambda: result.plot_rules("independent"), height=520))
+    if len(result.summary_):
+        parts.append(f"<h2>Archetypes: {len(result.summary_)} groups of positive rows the model treats alike</h2>")
         parts.append(_figure(result.plot_umap, height=520))
         parts.append(_figure(result.plot_feature_heatmap, height=560))
     if result.explanations_ is not None and result.explanations_.error_tree is not None:
@@ -418,10 +437,10 @@ def _family_page(family: str, out: Path, tables: dict[str, pd.DataFrame], nav: s
         cohorts = tables["cohorts"]
         mine = cohorts[cohorts["family"] == family].head(6)
         parts.append(_html_table(pd.DataFrame({
-            "cohort": mine["rule_text"], "rows": mine["n_samples"].map(lambda v: f"{int(v):,}"),
+            "segment": mine["rule_text"], "rows": mine["n_samples"].map(lambda v: f"{int(v):,}"),
             "error rate": mine["error_rate"].map(lambda v: f"{v:.1%}"),
             "at least": mine["error_rate_lo"].map(lambda v: f"{v:.1%}"),
-            "share of all errors": mine["error_share"].map(lambda v: f"{v:.1%}")}), text_columns=["cohort"]))
+            "share of all errors": mine["error_share"].map(lambda v: f"{v:.1%}")}), text_columns=["segment"]))
         parts.append(_figure(result.plot_error_tree, height=560))
     if result.tree_diagrams_:
         parts.append("<h2>A tree of the model, as parleml-mli draws it</h2><p class='note'>The model's first tree. "
@@ -437,7 +456,7 @@ def _family_page(family: str, out: Path, tables: dict[str, pd.DataFrame], nav: s
             parts.append(_figure(lambda column=column: result.plot_pdp(column), height=380))
     evaluation = result.model_evaluation_
     if evaluation is not None:
-        parts.append("<h2>Held-out evaluation</h2>")
+        parts.append("<h2>Evaluation on the test rows</h2>")
         for name in ("plot_precision_recall_curve", "plot_reliability_diagram", "plot_lift_chart"):
             if hasattr(evaluation, name):
                 parts.append(_figure(getattr(evaluation, name), height=400))
@@ -449,19 +468,25 @@ def _family_page(family: str, out: Path, tables: dict[str, pd.DataFrame], nav: s
 
 def _index_page(tables: dict[str, pd.DataFrame], run: dict[str, Any], nav: str, families: Sequence[str]) -> str:
     models = tables["models"]
-    parts = [f"<p>{run['rows_train']:,} training rows and {run['rows_test']:,} held-out rows of the public Bank "
-             "Marketing table (11.7% positives). Each model was trained at plain settings and then explained; "
-             "rules are found on the training rows and every one is measured again on the held-out rows.</p>",
-             "<h2>What each model family gets, and how long it takes</h2>",
+    timed = "explain_s" in models
+    parts = [f"<p>{run['rows_train']:,} training rows of the public Bank Marketing table (11.7% positives), and its "
+             f"held-out rows parted in two: {run['rows_choose']:,} choosing rows and {run['rows_test']:,} test rows. "
+             "Each model was trained on the training rows at plain settings and then explained. parleml-mli's rules "
+             "are found on the training rows and kept when they hold up on the choosing rows; every other list is "
+             "fitted on the training and the choosing rows. Every number on these pages that is not a training "
+             "number is measured on the test rows, which chose nothing.</p>",
+             "<h2>What each model family gets" + (", and how long it takes" if timed else "") + "</h2>",
              _html_table(models_table(models)),
-             "<p class='note'>Rules: the rules that hold up on the held-out rows of all the rules found. Seconds are "
-             f"on this run's machine ({html.escape(run['machine'])}, {run['threads']} threads).</p>"]
+             "<p class='note'>Rules: of the rules a list keeps (those that held up on the choosing rows), the ones "
+             "that hold up again on the test rows."
+             + (f" Seconds are on this run's machine ({html.escape(run['machine'])}, {run['threads']} threads)."
+                if timed else "") + "</p>"]
     compared = set(tables["comparison"]["family"]) if len(tables["comparison"]) else set()
     with_rules = [f for f in families if f in compared]
     if with_rules:
         parts.append("<h2>The rules against other ways to get rules, at equal coverage</h2><p>Each list is read "
-                     "from the top until it flags the given share of the held-out rows; the cell is the precision "
-                     "of the rows flagged. The baselines are shown at their best size, chosen on the held-out rows "
+                     "from the top until it flags the given share of the test rows; the cell is the precision "
+                     "of the rows flagged. The baselines are shown at their best size, chosen on the test rows "
                      "in their favour. The model's own highest scores are the reference: no readable list of the "
                      "same columns is expected to beat them.</p>")
         for family in with_rules:
@@ -477,8 +502,7 @@ def _index_page(tables: dict[str, pd.DataFrame], run: dict[str, Any], nav: str, 
                      "training rows; RuleCOSI+ reads the fitted model, as parleml-mli does. A library that could "
                      "not read a model says why.</p>")
         parts.append(_html_table(libraries_table(tables["libraries"]), text_columns=["note"]))
-    versions = ", ".join(f"{k} {v}" for k, v in run["versions"].items())
-    parts.append(f"<p class='note'>Versions: {html.escape(versions)}. Rerun: <code>python explain_models.py</code> in "
+    parts.append(f"<p class='note'>Versions: {html.escape(_ran(run))}. Rerun: <code>python explain_models.py</code> in "
                  "the benchmarks folder of github.com/parleml/parleml.</p>")
     return _page("Nine plain models, explained with parleml-mli",
                  "Models trained with LightGBM, XGBoost, CatBoost, scikit-learn, InterpretML and imodels, none of "
@@ -489,9 +513,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("results", help="the folder a run of explain_models.py wrote")
     parser.add_argument("--no-pages", action="store_true", help="print the tables only")
+    parser.add_argument("--no-seconds", action="store_true",
+                        help="leave every time out of the tables, the pages and the site's files: for a run that "
+                             "shared its machine with other work")
     parser.add_argument("--site", default=None,
-                        help="also write the run's numbers (mli-results.csv, mli-rules.csv, mli-rules-kept.csv) and "
-                             "the rules and cohorts to quote (mli-examples.json) into this folder: the files "
+                        help="also write the run's numbers (mli-results.csv, mli-rules.csv, mli-rules-kept.csv), "
+                             "its build and versions (mli-run.json) and the rules and segments "
+                             "to quote (mli-examples.json) into this folder: the files "
                              "ParleML's site builds its page of the library from")
     args = parser.parse_args(argv)
     folder = Path(args.results)
@@ -500,15 +528,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     tables = {name: (pd.read_csv(folder / f"{name}.csv") if (folder / f"{name}.csv").exists() else pd.DataFrame())
               for name in ("models", "rules", "curves", "comparison", "cohorts", "archetypes", "libraries", "lists",
                            "baseline_rules", "rules_apart")}
-    run = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    run = recorded(folder)
     families = [f for f in FAMILIES if f in set(tables["models"]["family"])]
     tables["models"] = tables["models"].set_index("family").loc[families].reset_index()
+    if args.no_seconds:
+        tables = without_seconds(tables)
 
     with pd.option_context("display.width", 250, "display.max_columns", 30, "display.max_colwidth", 60):
         print(models_table(tables["models"]).to_string(index=False))
         for family in families:
             if len(tables["comparison"]) and (tables["comparison"]["family"] == family).any():
-                print(f"\n{FAMILIES[family].label}: held-out precision at equal coverage")
+                print(f"\n{FAMILIES[family].label}: precision on the test rows at equal coverage")
                 print(comparison_table(tables["comparison"], family).to_string(index=False))
                 print(kept_table(tables["curves"], tables["comparison"], family).to_string(index=False))
         if len(tables["libraries"]):
@@ -518,6 +548,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         for name, frame in site_tables(tables, families).items():
             frame.to_csv(Path(args.site) / name, index=False, lineterminator="\n")
             print(f"site: {Path(args.site) / name} ({len(frame)} rows)")
+        (Path(args.site) / "mli-run.json").write_text(
+            json.dumps({key: run.get(key) for key in ("build", "versions", "threads")}, indent=1) + "\n",
+            encoding="utf-8")
         (Path(args.site) / "mli-examples.json").write_text(
             json.dumps(site_examples(tables, families), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     if args.no_pages:
