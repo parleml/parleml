@@ -1143,8 +1143,10 @@ version 1.0.2 stopped on every XGBoost model it was given, made with XGBoost 3.3
 float"). The part "Who reads the model at all" counts the models each method gave a list for.
 
 **The run on the site.** One split of the three (`--splits 0`), on a laptop with two threads a model. The build of
-parleml-mli and every version are in `mli-rules-story.csv`, the file of the page's numbers that the `files` step writes. The other libraries ran one list at a time, and a method
-that did not finish on a model was asked once more; the second answer stands. To do the same, run `ours`, then `peers`,
+parleml-mli and every version are in `mli-rules-story.csv`, the file of the page's numbers that the `files` step writes. Every list was timed with no other heavy work on the machine,
+one at a time, ours and the other libraries' alike, and a method
+that did not finish on a model was asked once more; the second answer stands. RuleCOSI+ does not always give the same list for
+the same model: in our last two runs 11 of its 79 lists differed, and its mean length was 716 and 738 conditions. The page has the last run. To do the same, run `ours`, then `peers`,
 then `python rules_story.py peers --again` with nothing else on the machine, before a "did not finish" is counted. The
 first answers are kept in `lists-first-try`.
 
@@ -1182,8 +1184,8 @@ every round read, and the two stand side by side; `--every-round` makes the seco
 
 `rules_story.py ours` runs these models in the folder `long-models` of its run, and `files` writes their means as the
 section `long` of `mli-rules-story.csv`, which the sentence on long models of the rules page is filled from. A list
-took 5 processor seconds on average with the first 100 rounds read and 19 with every round read; with the training,
-the whole part ran in under twenty minutes on a laptop. Only 0.01 was measured for the page. Without `--shapes` the
+took 0.8 processor seconds on average with the first 100 rounds read and 2.4 with every round read; with the training,
+the whole part ran in two minutes on a laptop with 24 cores. Only 0.01 was measured for the page. Without `--shapes` the
 script also trains at 0.1
 and at 0.03 and takes CatBoost's own 1,000 rounds, with RuleCOSI+ on the last (`--peers`); no number of the page comes
 from that part. The checks: `python -m pytest test_rules_long_models.py test_rules_story.py`.
