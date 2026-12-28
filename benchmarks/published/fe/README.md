@@ -26,13 +26,20 @@ ones only those of `tabarena24`. The seven other larger tables were not fitted i
 | File | Machine | CPUs a fit | parleml-fe |
 |---|---|---|---|
 | `tabarena24-fe.jsonl.gz` | 20 CPUs, 64 GB, Windows | 1 (935 fits), 4 (771) or 12 (22) | 0.9.1 with the stamp of its code (`parleml_fe_code`): the build of 13 December 2026, shortly before release 0.9.2 |
-| `text6-fe.jsonl.gz` | the same | 1 (384 fits), 4 (18) or 12 (30) | the same |
+| `tabarena24-fe-lightgbm-alone.jsonl.gz` | 24 CPUs, 31 GB, Windows | 4 | 0.9.2 from PyPI, with its own stamp |
+| `text6-fe.jsonl.gz` | the same as the first | 1 (384 fits), 4 (18) or 12 (30) | the same as the first |
 | `foundation-screen.jsonl.gz` | the same, with a GPU | 4 | the same |
 | `business2-fe.jsonl.gz` | 8 CPUs, 16 GB, Windows | 3 | 0.9.2, with its own stamp |
 
 - **Fits side by side.** On the first machine several fits ran at a time, so their seconds are not those of a fit
   alone. The three arms of a table, fold and family had the same number of CPUs in 498 of the 504 cases of the
   TabArena file and in all of the text file.
+- **LightGBM timed again, alone.** `tabarena24-fe-lightgbm-alone.jsonl.gz` holds LightGBM's 432 fits of the TabArena
+  file made again on 27 and 28 December 2026, one fit at a time with nothing else on the machine and 4 CPUs a fit.
+  Every one of the 432 scores is the same as in the first file. The medians from the training rows to the test
+  predictions: 1.6 seconds on the raw columns, 52 with TabPrep and 73 with parleml-fe (27, 543 and 1,020 in the
+  first file, side by side). parleml.com/fe shows these seconds in its LightGBM rows and the first file's in the
+  others; every other number of the page comes from the first file.
 - **One fit on a second machine.** One fit of the 1,728 was made on the second machine of the table: AutoGluon's linear
   model on the raw columns of `hazelnut-spread-contaminant-detection`, fold 2, an arm that runs no parleml-fe. Its
   record names the library installed there, 0.9.2. The report says so and takes the file with `--several-machines`.
